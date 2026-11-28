@@ -215,3 +215,24 @@ def test_download_retries_empty_tickers(monkeypatch):
     assert calls == [["A.LS", "B.LS"], ["B.LS"]]
     assert close["B.LS"].tolist() == [1.0, 2.0]
     assert list(close.columns) == ["A.LS", "B.LS"]
+
+
+def test_benchmark_falls_back_to_next_ticker(monkeypatch):
+    def fake_prices(tickers, start, end):
+        t = tickers[0]
+        idx = pd.to_datetime(["2020-01-02"])
+        val = 5000.0 if t == "^PSI20" else np.nan      # first candidate empty
+        df = pd.DataFrame({t: [val]}, index=idx)
+        return df, df
+    monkeypatch.setattr(data, "download_prices", fake_prices)
+    series, used = data.download_benchmark(Settings(benchmark_ticker="PSI20.LS"))
+    assert used == "^PSI20" and series.iloc[0] == 5000.0
+
+
+def test_benchmark_error_lists_tickers_tried(monkeypatch):
+    def fake_prices(tickers, start, end):
+        df = pd.DataFrame({tickers[0]: [np.nan]}, index=pd.to_datetime(["2020-01-02"]))
+        return df, df
+    monkeypatch.setattr(data, "download_prices", fake_prices)
+    with pytest.raises(RuntimeError, match="PSI20.LS"):
+        data.download_benchmark(Settings())

@@ -53,6 +53,7 @@ COMPANY_NAMES = {
     "TDSA.LS": "Teixeira Duarte",
     # not PSI members, named here only to make the data tables readable
     "4GLD.DE": "Xetra-Gold (gold, EUR)",
+    "PSI20.LS": "PSI index (price)",
     "^PSI20": "PSI index (price)",
 }
 

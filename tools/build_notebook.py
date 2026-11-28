@@ -79,16 +79,38 @@ def data_check_notebook():
             "print('yfinance version:', yf.__version__, '| pandas version:', pd.__version__)"
         ),
         new_markdown_cell(
+            "## 1b. Which Yahoo ticker has the PSI index?\n\n"
+            "Yahoo has changed the PSI ticker before (`^PSI20` no longer "
+            "works). This cell tries the known candidates and shows how much "
+            "history each has. The code uses the first one with data."
+        ),
+        new_code_cell(
+            "import logging\n"
+            "logging.getLogger('yfinance').setLevel(logging.CRITICAL)\n"
+            "rows = []\n"
+            "for t in ['PSI20.LS', '^PSI20', 'PSI.LS', '^PSI', 'PSI20.NX']:\n"
+            "    h = yf.download(t, start=settings.data_start, end=data._end_exclusive(settings.end_date),\n"
+            "                    auto_adjust=False, progress=False)\n"
+            "    c = h['Close'].squeeze() if len(h) else pd.Series(dtype=float)\n"
+            "    c = c.dropna() if isinstance(c, pd.Series) else pd.Series(dtype=float)\n"
+            "    rows.append({'ticker': t, 'prices': len(c),\n"
+            "                 'first': c.index[0].date() if len(c) else None,\n"
+            "                 'last': c.index[-1].date() if len(c) else None,\n"
+            "                 'last_value': round(float(c.iloc[-1]), 2) if len(c) else None})\n"
+            "pd.DataFrame(rows)"
+        ),
+        new_markdown_cell(
             "## 2. Download everything\n\n"
-            "Yahoo prints *possibly delisted* for companies it no longer has. "
-            "That is expected for a few of them (see section 4)."
+            "A few companies no longer exist on Yahoo (delisted after a "
+            "takeover). They are listed in section 4."
         ),
         new_code_cell(
             "md = data.load_market_data(settings)\n"
             "print('Lisbon trading days:', len(md.close), "
             "'from', md.close.index[0].date(), 'to', md.close.index[-1].date())\n"
             "print('Stocks downloaded:', md.close.shape[1])\n"
-            "print('Risk-free source:', md.rf_source, '| months:', len(md.rf_monthly))"
+            "print('Risk-free source:', md.rf_source, '| months:', len(md.rf_monthly))\n"
+            "print('PSI index ticker used:', md.benchmark_ticker)"
         ),
         new_markdown_cell(
             "## 3. Quality of each price series\n\n"
@@ -146,8 +168,8 @@ def data_check_notebook():
         new_markdown_cell(
             "## 6. PSI index: yearly returns\n\n"
             "Compare a few of these with the PSI returns published by Euronext "
-            "or the press (for example 2022 and 2023). This confirms that "
-            "`^PSI20` is the index we think it is."
+            "or the press (for example 2022 and 2023). This confirms that the "
+            "Yahoo ticker used is the index we think it is."
         ),
         new_code_cell(
             "b = md.benchmark\n"

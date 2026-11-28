@@ -37,7 +37,7 @@ class Settings:
 
     # Tickers on Yahoo Finance
     gold_ticker: str = "4GLD.DE"   # Xetra-Gold, euro-denominated, backed by physical gold
-    benchmark_ticker: str = "^PSI20"  # PSI index (price index, no dividends)
+    benchmark_ticker: str = "PSI20.LS"  # PSI index (price index, no dividends)
 
     @property
     def equity_weight(self) -> float:
@@ -84,6 +84,11 @@ ECB_EURIBOR_3M_URL = (
 FRED_EURO_3M_URL = (
     "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IR3TIB01EZM156N"
 )
+
+# Other Yahoo tickers tried, in order, if `benchmark_ticker` returns no data.
+# (Yahoo renamed the PSI index in the past: "^PSI20" no longer works, checked
+# in Colab on 28 Nov 2026.)
+BENCHMARK_FALLBACKS = ("PSI20.LS", "^PSI20")
 
 # Data quality thresholds used by data.quality_report
 MAX_DAILY_MOVE = 0.40   # flag daily moves larger than 40% (up or down)

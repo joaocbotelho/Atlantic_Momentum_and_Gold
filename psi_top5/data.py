@@ -17,8 +17,9 @@ fill with a future price and never fill beyond a series' last real price, so a
 stock that leaves the stock exchange shows up as missing from that day on.
 """
 
+import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from io import StringIO
 
 import numpy as np
@@ -27,6 +28,7 @@ import pandas as pd
 from . import constituents
 from .config import (
     DEFAULT_SETTINGS,
+    BENCHMARK_FALLBACKS,
     ECB_EURIBOR_3M_URL,
     FRED_EURO_3M_URL,
     MAX_DAILY_MOVE,
@@ -47,6 +49,7 @@ class MarketData:
     benchmark: pd.Series       # PSI price index
     rf_monthly: pd.Series      # risk-free return per month (0.001 = 0.1%)
     rf_source: str             # which source answered (ECB or FRED)
+    benchmark_ticker: str = "" # Yahoo ticker actually used for the PSI
     raw_close: pd.DataFrame = field(repr=False, default=None)  # stocks before alignment
     raw_other: pd.DataFrame = field(repr=False, default=None)  # gold and PSI before alignment
 
@@ -89,6 +92,11 @@ def download_prices(tickers: list, start: str, end_date: str) -> tuple:
     (Yahoo prints "possibly delisted" for them; that message is expected).
     """
     import yfinance as yf  # imported here so the tests run without internet
+
+    # yfinance prints an ERROR line for every ticker it cannot find. Those
+    # companies are expected (delisted) and are reported by coverage_by_year,
+    # so we keep the output readable by hiding yfinance's own messages.
+    logging.getLogger("yfinance").setLevel(logging.CRITICAL)
 
     def fetch(names):
         raw = yf.download(
@@ -392,6 +400,7 @@ def build_market_data(stock_close: pd.DataFrame, stock_adj: pd.DataFrame,
         rf_source=rf_source,
         raw_close=stock_close,
         raw_other=pd.concat({settings.gold_ticker: gold, settings.benchmark_ticker: benchmark}, axis=1, sort=True),
+        benchmark_ticker=settings.benchmark_ticker,
     )
 
 
@@ -403,14 +412,31 @@ def load_market_data(settings: Settings = DEFAULT_SETTINGS) -> MarketData:
     stock_tickers = sorted({t for y in years for t in constituents.members(y)})
 
     stock_close, stock_adj = download_prices(stock_tickers, settings.data_start, settings.end_date)
-    other_close, _ = download_prices(
-        [settings.gold_ticker, settings.benchmark_ticker], settings.data_start, settings.end_date
-    )
+    gold_close, _ = download_prices([settings.gold_ticker], settings.data_start, settings.end_date)
+    benchmark, used = download_benchmark(settings)
+    settings = replace(settings, benchmark_ticker=used)
     rf_monthly, rf_source = load_risk_free(settings.data_start, settings.end_date)
 
     return build_market_data(
         stock_close, stock_adj,
-        gold=other_close[settings.gold_ticker],
-        benchmark=other_close[settings.benchmark_ticker],
+        gold=gold_close[settings.gold_ticker],
+        benchmark=benchmark,
         rf_monthly=rf_monthly, rf_source=rf_source, settings=settings,
+    )
+
+
+def download_benchmark(settings: Settings = DEFAULT_SETTINGS) -> tuple:
+    """Download the PSI index. Tries `settings.benchmark_ticker` first, then
+    the tickers in BENCHMARK_FALLBACKS. Returns (price series, ticker used)."""
+    tried = []
+    for ticker in dict.fromkeys((settings.benchmark_ticker, *BENCHMARK_FALLBACKS)):
+        close, _ = download_prices([ticker], settings.data_start, settings.end_date)
+        series = close[ticker].dropna()
+        tried.append(ticker)
+        if not series.empty:
+            return series, ticker
+    raise RuntimeError(
+        f"No data for the PSI index under any of these Yahoo tickers: {tried}. "
+        "Search 'PSI' on finance.yahoo.com and put the right ticker in "
+        "config.py (benchmark_ticker)."
     )
