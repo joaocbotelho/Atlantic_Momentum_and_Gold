@@ -1,0 +1,203 @@
+"""Build the Colab notebooks from the engine code in psi_top5/.
+
+Why: the notebook must run in a fresh Colab with nothing else, and the grader
+should see all the code. So the notebook carries an exact copy of every
+engine file, written to disk by `%%writefile` cells and then imported. The
+app and the tests import the same files, so the numbers cannot diverge.
+
+Never edit the .ipynb by hand: change the engine or the text below, then run
+    python tools/build_notebook.py
+tests/test_notebooks.py fails if a notebook is out of date.
+"""
+
+from pathlib import Path
+
+import nbformat
+from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE = ROOT / "psi_top5"
+OUT_DIR = ROOT / "notebooks"
+
+SETUP_CODE = """\
+# Setup: install the Yahoo Finance library (Colab already has pandas, numpy,
+# matplotlib, requests) and create the folder for the engine code.
+!pip install -q --upgrade yfinance
+import os
+os.makedirs("psi_top5", exist_ok=True)"""
+
+
+def module_cell(filename: str):
+    code = (ENGINE / filename).read_text(encoding="utf-8")
+    return new_code_cell(f"%%writefile psi_top5/{filename}\n{code}")
+
+
+def engine_cells(files):
+    cells = [new_markdown_cell(
+        "## Engine code\n\n"
+        "The next cells write the project's Python files to disk and are "
+        "identical to the files in the GitHub repository (folder `psi_top5/`). "
+        "They only define functions; nothing runs yet. Do not edit them here."
+    )]
+    cells += [module_cell(f) for f in files]
+    return cells
+
+
+# ---------------------------------------------------------------------------
+# Phase 1: data check
+# ---------------------------------------------------------------------------
+
+def data_check_notebook():
+    cells = [
+        new_markdown_cell(
+            "# PSI top 5: data check (phase 1)\n\n"
+            "This notebook downloads every price the backtest needs and checks "
+            "it. It does not run the strategy yet.\n\n"
+            "**How to run:** in Google Colab, *Runtime > Run all*. It takes "
+            "about one minute. Then *File > Download > Download .ipynb* and "
+            "send the file back, so the outputs can be reviewed.\n\n"
+            "Data sources: Yahoo Finance via `yfinance` (daily prices) and the "
+            "ECB data API (3-month Euribor, monthly). Period: Dec 2014 to "
+            "30 Oct 2026. No data files are used."
+        ),
+        new_code_cell(SETUP_CODE),
+        *engine_cells(["__init__.py", "config.py", "constituents.py", "data.py"]),
+        new_markdown_cell("## 1. Settings"),
+        new_code_cell(
+            "import pandas as pd\n"
+            "import matplotlib.pyplot as plt\n"
+            "import yfinance as yf\n"
+            "from psi_top5 import constituents, data\n"
+            "from psi_top5.config import Settings\n\n"
+            "pd.set_option('display.width', 200)\n"
+            "pd.set_option('display.max_columns', 20)\n"
+            "pd.set_option('display.max_rows', 300)\n\n"
+            "settings = Settings()\n"
+            "settings.validate()\n"
+            "print(settings)\n"
+            "print('Download from', settings.data_start, 'to', settings.end_date)\n"
+            "print('yfinance version:', yf.__version__, '| pandas version:', pd.__version__)"
+        ),
+        new_markdown_cell(
+            "## 2. Download everything\n\n"
+            "Yahoo prints *possibly delisted* for companies it no longer has. "
+            "That is expected for a few of them (see section 4)."
+        ),
+        new_code_cell(
+            "md = data.load_market_data(settings)\n"
+            "print('Lisbon trading days:', len(md.close), "
+            "'from', md.close.index[0].date(), 'to', md.close.index[-1].date())\n"
+            "print('Stocks downloaded:', md.close.shape[1])\n"
+            "print('Risk-free source:', md.rf_source, '| months:', len(md.rf_monthly))"
+        ),
+        new_markdown_cell(
+            "## 3. Quality of each price series\n\n"
+            "`status` is `ok`, `no data`, or `check:` followed by the reason "
+            "(daily moves above 40%, many missing days, prices that stop "
+            "before the end date). A `check` is not necessarily an error: a "
+            "takeover or a stock split can explain it. Each one is reviewed "
+            "before phase 2."
+        ),
+        new_code_cell(
+            "calendar = md.close.index\n"
+            "q_stocks = data.quality_report(md.raw_close, calendar, settings.end_date)\n"
+            "q_other = data.quality_report(md.raw_other, calendar, settings.end_date)\n"
+            "pd.concat([q_other, q_stocks])"
+        ),
+        new_markdown_cell(
+            "## 4. Which PSI members can be ranked each year\n\n"
+            "A member can be ranked in year *t* only if it has a price on the "
+            "last trading day of *t-2* and of *t-1*. `signal_return` is the "
+            "price-only return of year *t-1* that will rank it in phase 2."
+        ),
+        new_code_cell(
+            "coverage = data.coverage_by_year(md.close, settings)\n"
+            "data.coverage_summary(coverage)"
+        ),
+        new_code_cell(
+            "coverage.pivot(index='name', columns='year', values='status')"
+            ".fillna('')"
+        ),
+        new_code_cell(
+            "(coverage.pivot(index='name', columns='year', values='signal_return')"
+            " * 100).round(1)"
+        ),
+        new_markdown_cell(
+            "## 5. Gold in euros: cross-check\n\n"
+            "We hold gold through Xetra-Gold (`4GLD.DE`, in euros). As a check, "
+            "its yearly returns should be close to those of the US gold ETF "
+            "`GLD` converted into euros with the `EURUSD=X` exchange rate. "
+            "Differences of a few tenths of a point are normal (fees, "
+            "closing times)."
+        ),
+        new_code_cell(
+            "check = yf.download(['GLD', 'EURUSD=X'], start=settings.data_start,\n"
+            "                    end=data._end_exclusive(settings.end_date),\n"
+            "                    auto_adjust=False, progress=False)['Close'].ffill()\n"
+            "gld_eur = (check['GLD'] / check['EURUSD=X']).dropna()\n"
+            "gold_xetra = md.raw_other[settings.gold_ticker].dropna()\n"
+            "yearly = pd.DataFrame({\n"
+            "    '4GLD.DE (EUR)': gold_xetra.groupby(gold_xetra.index.year).last().pct_change(),\n"
+            "    'GLD in EUR': gld_eur.groupby(gld_eur.index.year).last().pct_change(),\n"
+            "}).dropna() * 100\n"
+            "yearly['difference'] = yearly.iloc[:, 0] - yearly.iloc[:, 1]\n"
+            "yearly.round(2)"
+        ),
+        new_markdown_cell(
+            "## 6. PSI index: yearly returns\n\n"
+            "Compare a few of these with the PSI returns published by Euronext "
+            "or the press (for example 2022 and 2023). This confirms that "
+            "`^PSI20` is the index we think it is."
+        ),
+        new_code_cell(
+            "b = md.benchmark\n"
+            "(b.groupby(b.index.year).last().pct_change().dropna() * 100).round(2)"
+            ".to_frame('PSI price return %')"
+        ),
+        new_markdown_cell(
+            "## 7. Risk-free rate\n\n"
+            "3-month Euribor, average of each month, in % per year. It was "
+            "negative from 2015 to 2022."
+        ),
+        new_code_cell(
+            "rf_pct_year = md.rf_monthly * 12 * 100\n"
+            "rf_pct_year.groupby(rf_pct_year.index.year).mean().round(3)"
+            ".to_frame('average Euribor 3M, % per year')"
+        ),
+        new_markdown_cell("## 8. Picture: PSI and gold, both starting at 1"),
+        new_code_cell(
+            "fig, ax = plt.subplots(figsize=(9, 4))\n"
+            "(md.benchmark / md.benchmark.iloc[0]).plot(ax=ax, label='PSI (price index)')\n"
+            "(md.gold / md.gold.dropna().iloc[0]).plot(ax=ax, label='Gold, 4GLD.DE (EUR)')\n"
+            "ax.set_ylabel('Value of 1 euro invested')\n"
+            "ax.legend()\n"
+            "plt.show()"
+        ),
+    ]
+    return new_notebook(cells=cells, metadata={
+        "kernelspec": {"name": "python3", "display_name": "Python 3"},
+        "language_info": {"name": "python"},
+        "colab": {"provenance": []},
+    })
+
+
+NOTEBOOKS = {
+    "F1_data_check.ipynb": data_check_notebook,
+}
+
+
+def build(name: str):
+    return NOTEBOOKS[name]()
+
+
+def main():
+    OUT_DIR.mkdir(exist_ok=True)
+    for name, make in NOTEBOOKS.items():
+        nb = make()
+        nbformat.validate(nb)
+        nbformat.write(nb, OUT_DIR / name)
+        print("wrote", OUT_DIR / name)
+
+
+if __name__ == "__main__":
+    main()

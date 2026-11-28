@@ -1,1 +1,39 @@
-# PSI_top5
+# PSI top 5: a momentum strategy on the Portuguese stock market
+
+Course project for 2270 Financial Modeling (Nova SBE, Dec 2026).
+
+**The rule.** On the first trading day of every January we look at the
+companies in the PSI index at that moment, rank them by their price return in
+the previous calendar year, and buy the 5 best (17% each). The remaining 15%
+goes into gold (Xetra-Gold, in euros). Nothing changes until next January.
+The benchmark is the PSI index. Period: Jan 2016 to 30 Oct 2026.
+
+## How to run the notebook (Google Colab)
+
+1. Open `notebooks/<name>.ipynb` in Google Colab (File > Upload notebook).
+2. Runtime > Run all. Everything downloads from the internet (Yahoo Finance
+   and the ECB); there are no data files.
+
+## How the code is organised
+
+| Folder / file | What it does |
+| --- | --- |
+| `psi_top5/config.py` | every assumption (dates, weights, costs, tickers) |
+| `psi_top5/constituents.py` | PSI members each January, with sources |
+| `psi_top5/data.py` | downloads prices and the risk-free rate, checks quality |
+| `notebooks/` | Colab notebooks, generated from the code (do not edit by hand) |
+| `tools/build_notebook.py` | regenerates the notebooks from `psi_top5/` |
+| `tests/` | automatic checks with made-up data and hand-computed answers |
+
+The notebook contains an exact copy of the files in `psi_top5/`, so it runs
+in a fresh Colab on its own. After changing any file in `psi_top5/`, run:
+
+```
+python tools/build_notebook.py
+python -m pytest
+```
+
+## Status
+
+Phase 1 of 6 (data). Strategy, backtest, performance measures, the final
+notebook and the Streamlit app come in the next phases.
