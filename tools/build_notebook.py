@@ -498,10 +498,14 @@ def metrics_notebook():
 # ---------------------------------------------------------------------------
 
 FINAL_INTRO = """\
-# PSI Top 5 Momentum with Gold: backtest notebook
+# Atlantic Momentum & Gold (PSI top 5 momentum with gold): backtest notebook
 
 **Course:** 2270 Financial Modeling, Nova SBE, Fall 2026
-**Group:** Não apurado (Moodle group name and members to be filled in by the group)
+**Moodle group:** Group B
+**Members:** José Diogo Moura (62560), Pedro Santos Lima (80096), João Correia Botelho (79368),
+Benedita Rola Pereira (62601), Joana Machado (62597), Domingos Fezas Vital (56938)
+**App (Streamlit):** https://psi-momentum.streamlit.app
+**Code (GitHub):** https://github.com/joaocbotelho/PSI_top5
 
 This notebook reproduces every number and chart in the prospectus. It runs
 from top to bottom in a fresh Google Colab session, downloads all data from
@@ -604,22 +608,24 @@ SOURCES_TEXT = """\
 AI_TEXT = """\
 ## 12. Use of AI
 
-*Draft, to be completed and confirmed by the group before submission.*
-
-* **Tool:** Claude (Anthropic), used through claude.ai.
+* **Tool:** Claude Code (Anthropic). No other AI tool was used.
 * **Purpose:** writing and testing the Python code of this notebook, the
-  engine files and the Streamlit app, following the strategy, assumptions and
-  decisions set by the group (universe, selection rule, weights, gold,
-  rebalancing, costs, benchmark, period). The strategy idea was formulated by
-  the group. [Add any other use, e.g. the guide of strategy options used in
-  the early discussion, or help with the prospectus text.]
-* **How we verified it:** we ran every phase in Colab and checked the outputs:
+  engine files and the Streamlit app; reconstructing the year-by-year PSI
+  composition from public sources (Euronext index review notices); structuring
+  and editing the text of the prospectus. The strategy was conceived and chosen
+  by the group (universe, selection rule, weights, gold, rebalancing, costs,
+  benchmark, period); AI was not used to generate it. An early AI-assisted
+  comparison of generic strategy options was read during the group's
+  discussion but not adopted.
+* **How we verified it:** we ran every step in Colab and checked the outputs:
   the PSI yearly returns against those published by Euronext; Xetra-Gold
   against the US gold ETF converted into euros; individual prices and picks
-  against public sources (e.g. Teixeira Duarte in 2025); the performance
+  against public sources (e.g. Teixeira Duarte in 2025); the PSI members of
+  each year against Euronext notices and Yahoo tickers; the performance
   measures against an Excel file that recomputes them with Excel formulas;
   and automated tests (in the GitHub repository) that compare the engine with
-  results worked out by hand.
+  results worked out by hand. The group is responsible for the code, the
+  strategy and the conclusions.
 """
 
 

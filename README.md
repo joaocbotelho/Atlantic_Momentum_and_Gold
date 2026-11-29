@@ -47,6 +47,8 @@ Publish it (Streamlit Community Cloud, free, about 5 minutes):
    that the data is kept for 24 hours.
 5. Put the app's link in the prospectus and in this README.
 
+Live app: https://psi-momentum.streamlit.app
+
 ## How the code is organised
 
 | Folder / file | What it does |
