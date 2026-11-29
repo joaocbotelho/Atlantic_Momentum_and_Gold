@@ -20,6 +20,35 @@ Period: Jan 2016 to 30 Oct 2026.
 2. Runtime > Run all. Everything downloads from the internet (Yahoo Finance
    and the ECB); there are no data files.
 
+## The app (Streamlit)
+
+`streamlit_app.py` (fund name: Atlantic Momentum & Gold) is for the prospectus
+client: what would have happened to their money with the strategy, compared
+with the market and a bank deposit (3-month Euribor). The client chooses the
+amount, the start date, a monthly top-up and the day on which to look at the
+money; the strategy rule itself is fixed. The app also shows the portfolio on
+that day, the stocks held each year, every possible entry month after 1, 3
+and 5 years, the measures with a glossary, an Excel download, and English or
+Portuguese. Logo files are in `assets/`; the theme is in `.streamlit/config.toml`. It uses the same engine as the notebook (with 10,000 euros from the
+first trading day of 2016 and no top-ups it shows the notebook's backtest x
+10,000; `tests/test_app.py` checks this).
+
+Run it on your computer: `pip install -r requirements.txt`, then
+`streamlit run streamlit_app.py`.
+
+Publish it (Streamlit Community Cloud, free, about 5 minutes):
+
+1. Go to share.streamlit.io and sign in with the GitHub account that owns
+   this repository.
+2. Click *Create app* > *Deploy a public app from GitHub*.
+3. Repository `joaocbotelho/Atlantic_Momentum_and_Gold`, branch `main`, main file
+   `streamlit_app.py`. Python 3.11 or later.
+4. Click *Deploy*. The first load downloads the data (about a minute); after
+   that the data is kept for 24 hours.
+5. Put the app's link in the prospectus and in this README.
+
+Live app: https://atlantic-momentum-gold.streamlit.app
+
 ## How the code is organised
 
 | Folder / file | What it does |
@@ -30,6 +59,9 @@ Period: Jan 2016 to 30 Oct 2026.
 | `psi_top5/strategy.py` | the momentum rule: which 5 stocks each January |
 | `psi_top5/backtest.py` | daily portfolio value, rebalancing, transaction costs |
 | `psi_top5/metrics.py` | performance measures, their assumptions and an Excel check file |
+| `psi_top5/investor.py` | one client's money: entry date, amount, monthly top-ups, IRR, bank deposit, every entry month (used by the app) |
+| `psi_top5/app_text.py` | the app's Portuguese texts and glossary |
+| `streamlit_app.py` | the app |
 | `psi_top5/sensitivity.py` | reruns the backtest changing one assumption at a time |
 | `psi_top5/plots.py` | charts |
 | `notebooks/` | Colab notebooks, generated from the code (do not edit by hand) |
@@ -46,4 +78,4 @@ python -m pytest
 
 ## Status
 
-Phases 1 to 5 of 6 done (data, stock selection, backtest, performance measures, final notebook). The Streamlit app comes next.
+Phases 1 to 5 done and merged. Phase 6 (Streamlit app) in review.
