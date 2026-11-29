@@ -303,39 +303,27 @@ def coverage_by_year(close: pd.DataFrame, settings: Settings = DEFAULT_SETTINGS)
     still listed at the end of the holding year?
 
     `close` must already be on the Lisbon calendar (see align_to_calendar).
-    A member can be ranked in year t only if it has a price on the last
-    trading day of t-2 AND on the last trading day of t-1 (a full calendar
-    year of history for the momentum signal).
+    Eligibility comes from strategy.momentum_ranking, so this table always
+    agrees with the stocks the strategy can pick: a member needs a price on
+    the last trading day of t-2 AND of t-1.
     """
+    from . import strategy  # local import: strategy is the single source of the rule
+
     calendar = close.index
     end = pd.Timestamp(settings.end_date)
     last_year = min(end.year, max(constituents.CONSTITUENTS))
-    rows = []
+    frames = []
     for year in range(settings.start_year, last_year + 1):
-        sig_start = last_trading_day(calendar, year - 2)
-        sig_end = last_trading_day(calendar, year - 1)
+        ranking = strategy.momentum_ranking(close, year)
         hold_end = min(last_trading_day(calendar, year), calendar[calendar <= end][-1])
-        for t in constituents.members(year):
-            col = close[t] if t in close.columns else pd.Series(dtype=float)
-            has_data = col.notna().any()
-            p0 = col.get(sig_start, np.nan)
-            p1 = col.get(sig_end, np.nan)
-            if not has_data:
-                status = "no data on Yahoo"
-            elif np.isnan(p0) or np.isnan(p1):
-                status = "history too short"
-            else:
-                status = "eligible"
-            listed_to_end = bool(has_data and not np.isnan(col.get(hold_end, np.nan)))
-            rows.append({
-                "year": year,
-                "ticker": t,
-                "name": constituents.name(t),
-                "status": status,
-                "signal_return": (p1 / p0 - 1) if status == "eligible" else np.nan,
-                "price_at_end_of_year": listed_to_end,
-            })
-    return pd.DataFrame(rows)
+        ranking["year"] = year
+        ranking["price_at_end_of_year"] = [
+            bool(t in close.columns and not np.isnan(close[t].get(hold_end, np.nan)))
+            for t in ranking["ticker"]
+        ]
+        frames.append(ranking[["year", "ticker", "name", "status", "signal_return",
+                               "price_at_end_of_year"]])
+    return pd.concat(frames, ignore_index=True)
 
 
 def coverage_summary(coverage: pd.DataFrame) -> pd.DataFrame:

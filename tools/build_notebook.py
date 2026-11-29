@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / "psi_top5"
 OUT_DIR = ROOT / "notebooks"
 
+ENGINE_FILES_PHASE1 = ["__init__.py", "config.py", "constituents.py", "data.py", "strategy.py"]
+ENGINE_FILES_PHASE2 = ENGINE_FILES_PHASE1
+
 SETUP_CODE = """\
 # Setup: install the Yahoo Finance library (Colab already has pandas, numpy,
 # matplotlib, requests) and create the folder for the engine code.
@@ -61,7 +64,7 @@ def data_check_notebook():
             "30 Oct 2026. No data files are used."
         ),
         new_code_cell(SETUP_CODE),
-        *engine_cells(["__init__.py", "config.py", "constituents.py", "data.py"]),
+        *engine_cells(ENGINE_FILES_PHASE1),
         new_markdown_cell("## 1. Settings"),
         new_code_cell(
             "import pandas as pd\n"
@@ -203,8 +206,95 @@ def data_check_notebook():
     })
 
 
+# ---------------------------------------------------------------------------
+# Phase 2: which stocks are bought each year
+# ---------------------------------------------------------------------------
+
+def selection_notebook():
+    cells = [
+        new_markdown_cell(
+            "# PSI top 5: the stocks bought each year (phase 2)\n\n"
+            "Each January the rule ranks the PSI members by their price return "
+            "in the previous calendar year and buys the best 5. This notebook "
+            "shows every pick from 2016 to 2026 and the numbers behind it. It "
+            "does not compute portfolio returns yet (phase 3).\n\n"
+            "**How to run:** in Google Colab, *Runtime > Run all* (about one "
+            "minute). Then *File > Download > Download .ipynb* and send the file "
+            "back, or screenshots of sections 2 to 5."
+        ),
+        new_code_cell(SETUP_CODE),
+        *engine_cells(ENGINE_FILES_PHASE2),
+        new_markdown_cell("## 1. Settings and data"),
+        new_code_cell(
+            "import pandas as pd\n"
+            "from psi_top5 import constituents, data, strategy\n"
+            "from psi_top5.config import Settings\n\n"
+            "pd.set_option('display.width', 200)\n"
+            "pd.set_option('display.max_columns', 20)\n"
+            "pd.set_option('display.max_rows', 300)\n"
+            "pd.set_option('display.max_colwidth', None)\n\n"
+            "settings = Settings()\n"
+            "md = data.load_market_data(settings)\n"
+            "print(settings)\n"
+            "print('PSI index ticker used:', md.benchmark_ticker)"
+        ),
+        new_markdown_cell(
+            "## 2. The 5 stocks bought each January\n\n"
+            "Best first. Trades happen at the close of the first trading day "
+            "of each year."
+        ),
+        new_code_cell(
+            "selection = strategy.selection_table(md.close, settings)\n"
+            "strategy.picks_by_year(selection)"
+        ),
+        new_markdown_cell(
+            "## 3. Detail: return that put each stock in the portfolio\n\n"
+            "`return_previous_year` is the price return (no dividends) over the "
+            "calendar year before the purchase, in %. `candidates_ranked` is how "
+            "many PSI members had enough data to be ranked that year."
+        ),
+        new_code_cell(
+            "show = selection.copy()\n"
+            "show['return_previous_year'] = (show['return_previous_year'] * 100).round(1)\n"
+            "show"
+        ),
+        new_markdown_cell(
+            "## 4. Full ranking for two years, to check by hand\n\n"
+            "For 2019 (ranked on 2018 returns) and 2023 (ranked on 2022 "
+            "returns), every PSI member with the two prices used. Compare a "
+            "few prices with the Euronext website (closing price on those two "
+            "dates). Note: Yahoo prices are adjusted for stock splits; if a "
+            "company split its shares later, Euronext will show a different "
+            "price level but the same return."
+        ),
+        new_code_cell(
+            "for year in (2019, 2023):\n"
+            "    r = strategy.momentum_ranking(md.close, year)\n"
+            "    r['signal_return'] = (r['signal_return'] * 100).round(2)\n"
+            "    r[['price_start', 'price_end']] = r[['price_start', 'price_end']].round(4)\n"
+            "    print(f'Ranking used in January {year}')\n"
+            "    display(r)"
+        ),
+        new_markdown_cell(
+            "## 5. How often each company was bought\n\n"
+            "Useful for the concentration discussion in the prospectus."
+        ),
+        new_code_cell(
+            "selection.groupby('name')['year'].agg(times_bought='count', "
+            "years=lambda y: ', '.join(map(str, sorted(y))))"
+            ".sort_values('times_bought', ascending=False)"
+        ),
+    ]
+    return new_notebook(cells=cells, metadata={
+        "kernelspec": {"name": "python3", "display_name": "Python 3"},
+        "language_info": {"name": "python"},
+        "colab": {"provenance": []},
+    })
+
+
 NOTEBOOKS = {
     "F1_data_check.ipynb": data_check_notebook,
+    "F2_stock_selection.ipynb": selection_notebook,
 }
 
 
