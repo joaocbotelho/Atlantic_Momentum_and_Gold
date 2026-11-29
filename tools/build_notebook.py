@@ -504,8 +504,8 @@ FINAL_INTRO = """\
 **Moodle group:** Group B
 **Members:** José Diogo Moura (62560), Pedro Santos Lima (80096), João Correia Botelho (79368),
 Benedita Rola Pereira (62601), Joana Machado (62597), Domingos Fezas Vital (56938)
-**App (Streamlit):** https://psi-momentum.streamlit.app
-**Code (GitHub):** https://github.com/joaocbotelho/PSI_top5
+**App (Streamlit):** https://atlantic-momentum-gold.streamlit.app
+**Code (GitHub):** https://github.com/joaocbotelho/Atlantic_Momentum_and_Gold
 
 This notebook reproduces every number and chart in the prospectus. It runs
 from top to bottom in a fresh Google Colab session, downloads all data from

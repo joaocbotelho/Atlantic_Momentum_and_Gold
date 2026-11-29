@@ -41,13 +41,13 @@ Publish it (Streamlit Community Cloud, free, about 5 minutes):
 1. Go to share.streamlit.io and sign in with the GitHub account that owns
    this repository.
 2. Click *Create app* > *Deploy a public app from GitHub*.
-3. Repository `joaocbotelho/PSI_top5`, branch `main`, main file
+3. Repository `joaocbotelho/Atlantic_Momentum_and_Gold`, branch `main`, main file
    `streamlit_app.py`. Python 3.11 or later.
 4. Click *Deploy*. The first load downloads the data (about a minute); after
    that the data is kept for 24 hours.
 5. Put the app's link in the prospectus and in this README.
 
-Live app: https://psi-momentum.streamlit.app
+Live app: https://atlantic-momentum-gold.streamlit.app
 
 ## How the code is organised
 
