@@ -7,9 +7,11 @@ and the tests all read the same values. The app changes some of them through
 Decisions agreed with the group on 28 Nov 2026 (D1 to D10 in the planning doc):
   D2  first investment on the first trading day of 2016, fixed end date 30 Oct 2026
   D3  gold held through Xetra-Gold (4GLD.DE), already priced in euros
-  D4  main comparison uses prices WITHOUT dividends on both sides (the PSI
-      index on Yahoo is a price index); a strategy line WITH dividends is
-      shown as an extra
+  D4  (changed 29 Nov 2026) main comparison: strategy WITH dividends
+      reinvested against a total return index of the Lisbon market (PSI
+      All-Share GR, ^BVLG; the PSI GR itself is not on Yahoo). The
+      price-only comparison (strategy without dividends vs the PSI price
+      index, PSI20.LS) is kept as a second view
   D5  risk-free rate: 3-month Euribor, monthly, from the ECB data API
   D6  transaction cost 0.20% of every euro traded (our estimate)
   D7  rebalance once a year, at the close of the first trading day of January
@@ -38,6 +40,7 @@ class Settings:
     # Tickers on Yahoo Finance
     gold_ticker: str = "4GLD.DE"   # Xetra-Gold, euro-denominated, backed by physical gold
     benchmark_ticker: str = "PSI20.LS"  # PSI index (price index, no dividends)
+    benchmark_tr_ticker: str = "^BVLG"  # PSI All-Share GR (dividends reinvested)
 
     @property
     def equity_weight(self) -> float:
@@ -89,6 +92,16 @@ FRED_EURO_3M_URL = (
 # (Yahoo renamed the PSI index in the past: "^PSI20" no longer works, checked
 # in Colab on 28 Nov 2026.)
 BENCHMARK_FALLBACKS = ("PSI20.LS", "^PSI20")
+
+# Calendar-year returns published by Euronext, in % (PSI factsheet as of
+# 30 Sep 2026). Used only to check that the Yahoo series are the right ones:
+# the PSI price index against "PSI", and our total return benchmark (PSI
+# All-Share GR, a broader index) against "PSI GR", which is not on Yahoo.
+PUBLISHED_RETURNS = {
+    "source": "Euronext, PSI index factsheet as of 30 Sep 2026",
+    "PSI": {2023: 11.71, 2024: -0.30, 2025: 29.58},
+    "PSI GR": {2023: 16.03, 2024: 3.94, 2025: 35.46},
+}
 
 # Data quality thresholds used by data.quality_report
 MAX_DAILY_MOVE = 0.40   # flag daily moves larger than 40% (up or down)

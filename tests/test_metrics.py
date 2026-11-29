@@ -106,14 +106,38 @@ def test_performance_table_and_interpretation(series):
     class R:  # minimal stand-in for BacktestResult
         value, benchmark = strat, bench
 
-    t = metrics.performance_table(R, rf, result_with_dividends=R)
-    assert list(t.columns) == ["Strategy", "Strategy with dividends", "PSI"]
+    t = metrics.performance_table(R, rf)
+    assert list(t.columns) == ["Strategy", "PSI"]
     assert np.isnan(t.at["Information ratio", "PSI"])
     assert t.at["Beta vs PSI (monthly)", "PSI"] == pytest.approx(1.0)
     f = metrics.format_table(t)
     assert f.at["Average annual return", "Strategy"].endswith("%")
     text = metrics.interpret(t)
     assert len(text) == 7 and all(isinstance(x, str) and len(x) > 40 for x in text)
+
+
+def test_performance_table_with_dividends_pairs_each_strategy_with_its_benchmark(series):
+    strat, bench, rf = series
+    bench_tr = bench * np.linspace(1, 1.3, len(bench))      # a "total return" index that grows faster
+
+    class Price:
+        value, benchmark, benchmark_label = strat, bench, "PSI index (price only)"
+
+    class Div:
+        value, benchmark, benchmark_label = strat * 1.0, bench_tr, "PSI All-Share total return (^BVLG)"
+
+    t = metrics.performance_table(Price, rf, result_with_dividends=Div)
+    assert list(t.columns) == ["Strategy with dividends", "PSI All-Share GR",
+                               "Strategy, price only", "PSI, price only"]
+    alone = metrics.measures(Div.value, bench_tr, rf)
+    assert t.at["Beta vs PSI (monthly)", "Strategy with dividends"] == pytest.approx(alone["Beta vs PSI (monthly)"])
+    assert t.at["Final value of 1 euro", "PSI All-Share GR"] == pytest.approx(bench_tr.iloc[-1] / bench_tr.iloc[0])
+    # same strategy, faster benchmark: lower information ratio
+    assert t.at["Information ratio", "Strategy with dividends"] < t.at["Information ratio", "Strategy, price only"]
+    assert metrics.interpret(t)[0].startswith("Average annual return")
+
+    Div.benchmark_label = "PSI index (price only)"            # total return index missing
+    assert "PSI (price only, fallback)" in metrics.performance_table(Price, rf, result_with_dividends=Div).columns
 
 
 def test_excel_check_workbook(series, tmp_path):

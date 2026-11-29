@@ -41,6 +41,7 @@ class BacktestResult:
     holdings: pd.DataFrame      # value of each position each day (columns: tickers, GOLD, CASH)
     events: pd.DataFrame        # stocks that stopped trading while held
     with_dividends: bool
+    benchmark_label: str = "PSI index (price only)"
 
     @property
     def weights(self) -> pd.DataFrame:
@@ -67,10 +68,12 @@ def run_backtest(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
                  with_dividends: bool = False) -> BacktestResult:
     """Run the strategy on the downloaded data.
 
-    `with_dividends=False` (main case, decision D4): prices without
-    dividends, to compare fairly with the PSI price index.
-    `with_dividends=True`: same stocks bought, but prices with dividends
-    reinvested, to show what the investor actually earns.
+    `with_dividends=True` (main case since 29 Nov 2026, decision D4): prices
+    with dividends reinvested, what the investor actually earns, compared
+    with the total return index md.benchmark_tr (PSI All-Share GR). If that
+    index is not available, it falls back to the PSI price index.
+    `with_dividends=False`: prices without dividends, compared with the PSI
+    price index (a like-for-like second view).
     The stock picks always come from prices without dividends, so both
     versions hold exactly the same stocks.
     """
@@ -136,7 +139,11 @@ def run_backtest(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
     holdings = _stitch(holdings_parts)
     value = holdings.sum(axis=1)
     value = value / value.iloc[0]
-    bench = md.benchmark.loc[value.index]
+    if with_dividends and md.benchmark_tr is not None:
+        bench, label = md.benchmark_tr, f"PSI All-Share total return ({md.benchmark_tr_ticker})"
+    else:
+        bench, label = md.benchmark, "PSI index (price only)"
+    bench = bench.loc[value.index]
     bench = bench / bench.iloc[0]
     return BacktestResult(
         value=value.rename("strategy"),
@@ -145,6 +152,7 @@ def run_backtest(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
         holdings=holdings,
         events=pd.DataFrame(event_rows, columns=["year", "ticker", "name", "last_price_date", "treated_as"]),
         with_dividends=with_dividends,
+        benchmark_label=label,
     )
 
 

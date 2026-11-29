@@ -128,3 +128,26 @@ def test_full_fake_market_runs(fake_stock_close, calendar):
     assert res.value.index[-1] == pd.Timestamp("2026-10-30")
     assert (res.value > 0).all()
     assert np.allclose(res.weights.sum(axis=1), 1.0)
+
+
+def test_with_dividends_uses_total_return_benchmark_when_available():
+    close, gold = step_prices()
+    md = market(close, gold)
+    md.benchmark_tr = pd.Series(np.linspace(500, 700, len(CAL)), index=CAL)
+    md.benchmark_tr_ticker = "^BVLG"
+    price = backtest.run_backtest(md, SETTINGS)
+    div = backtest.run_backtest(md, SETTINGS, with_dividends=True)
+    assert price.benchmark_label == "PSI index (price only)"
+    assert "total return" in div.benchmark_label
+    tr = md.benchmark_tr.loc[div.value.index]
+    assert div.benchmark.iloc[0] == 1.0
+    assert div.benchmark.iloc[-1] == pytest.approx(tr.iloc[-1] / tr.iloc[0])
+    assert not price.benchmark.equals(div.benchmark)
+
+
+def test_with_dividends_falls_back_to_price_index_without_total_return():
+    close, gold = step_prices()
+    md = market(close, gold)
+    div = backtest.run_backtest(md, SETTINGS, with_dividends=True)
+    assert div.benchmark_label == "PSI index (price only)"
+    assert div.benchmark.equals(backtest.run_backtest(md, SETTINGS).benchmark)

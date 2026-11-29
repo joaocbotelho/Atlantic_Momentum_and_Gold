@@ -37,7 +37,9 @@ ASSUMPTIONS = [
     "excess returns on the PSI's monthly excess returns. Beta is not annualised; alpha is x 12.",
     "Information ratio: annualised mean of (strategy - PSI) monthly returns divided by the "
     "annualised standard deviation of that difference (tracking error).",
-    "Sample standard deviations (n - 1). Prices without dividends on both sides unless stated.",
+    "Sample standard deviations (n - 1).",
+    "Each strategy is measured against the benchmark of its own kind: with dividends against "
+    "the PSI All-Share Gross Return index, price only against the PSI price index.",
 ]
 
 
@@ -127,18 +129,36 @@ def measures(values: pd.Series, bench_values: pd.Series, rf_monthly: pd.Series) 
     }
 
 
-def performance_table(result, rf_monthly: pd.Series, result_with_dividends=None) -> pd.DataFrame:
-    """The table for the prospectus: strategy (and optionally strategy with
-    dividends) next to the PSI. For the PSI itself beta is 1 and alpha, tracking
+def _benchmark_column(result, bench_measures: dict) -> dict:
+    """Measures of a benchmark against itself: beta 1, and alpha, tracking
     error and information ratio are not meaningful (shown as empty)."""
-    cols = {"Strategy": measures(result.value, result.benchmark, rf_monthly)}
-    if result_with_dividends is not None:
-        cols["Strategy with dividends"] = measures(
-            result_with_dividends.value, result_with_dividends.benchmark, rf_monthly)
-    psi = measures(result.benchmark, result.benchmark, rf_monthly)
     for k in ("Alpha vs PSI (annualised)", "Alpha p-value", "Tracking error vs PSI", "Information ratio"):
-        psi[k] = np.nan
-    cols["PSI"] = psi
+        bench_measures[k] = np.nan
+    return bench_measures
+
+
+def performance_table(result, rf_monthly: pd.Series, result_with_dividends=None) -> pd.DataFrame:
+    """The table for the prospectus.
+
+    With one result: columns "Strategy" and "PSI" (its own benchmark).
+    With `result_with_dividends` (main view since 29 Nov 2026): four columns,
+    two like-for-like pairs. Each strategy's beta, alpha, tracking error and
+    information ratio are measured against the benchmark next to it:
+      "Strategy with dividends" vs "PSI All-Share GR" (total return index),
+      "Strategy, price only"    vs "PSI, price only".
+    If the total return index was not available, the first pair falls back to
+    the PSI price index and its column is called "PSI (price only, fallback)".
+    """
+    def pair(res, strat_name, bench_name):
+        return {strat_name: measures(res.value, res.benchmark, rf_monthly),
+                bench_name: _benchmark_column(res, measures(res.benchmark, res.benchmark, rf_monthly))}
+
+    if result_with_dividends is None:
+        return pd.DataFrame(pair(result, "Strategy", "PSI"))
+    tr_name = ("PSI All-Share GR" if "total return" in getattr(result_with_dividends, "benchmark_label", "")
+               else "PSI (price only, fallback)")
+    cols = pair(result_with_dividends, "Strategy with dividends", tr_name)
+    cols.update(pair(result, "Strategy, price only", "PSI, price only"))
     return pd.DataFrame(cols)
 
 
@@ -164,9 +184,12 @@ def format_table(table: pd.DataFrame) -> pd.DataFrame:
                         index=table.index)
 
 
-def interpret(table: pd.DataFrame) -> list:
-    """One plain-English sentence per measure, for a client, from the numbers."""
-    s, p = table["Strategy"], table["PSI"]
+def interpret(table: pd.DataFrame, strategy_col: str = None, bench_col: str = None) -> list:
+    """One plain-English sentence per measure, for a client, from the numbers.
+    By default it reads the first two columns (the main strategy and its benchmark)."""
+    strategy_col = strategy_col or table.columns[0]
+    bench_col = bench_col or table.columns[1]
+    s, p = table[strategy_col], table[bench_col]
     out = [
         f"Average annual return: the strategy earned on average {s['Average annual return']:.1%} a year "
         f"(PSI {p['Average annual return']:.1%}). Compounded, 1 euro grew at {s['Compound annual growth rate']:.1%} "
@@ -178,10 +201,11 @@ def interpret(table: pd.DataFrame) -> list:
         f"Sharpe ratio: each unit of risk earned {s['Sharpe ratio']:.2f} units of return above the "
         f"risk-free rate (PSI {p['Sharpe ratio']:.2f}); higher is better.",
         f"Beta: when the PSI moved 1% in a month, the strategy moved on average {s['Beta vs PSI (monthly)']:.2f}%. "
-        + ("It is less exposed to the Portuguese market than the index itself, partly because of the 15% in gold."
+        + ("It is less exposed to the Portuguese market than the index itself, partly because of the gold."
            if s['Beta vs PSI (monthly)'] < 1 else "It amplifies the market's moves."),
-        f"Alpha: after accounting for its market exposure, the strategy earned {s['Alpha vs PSI (annualised)']:.1%} "
-        f"a year more than expected. " + (
+        f"Alpha: after accounting for its market exposure, the strategy earned "
+        f"{abs(s['Alpha vs PSI (annualised)']):.1%} a year "
+        f"{'more' if s['Alpha vs PSI (annualised)'] >= 0 else 'less'} than expected. " + (
             f"With a p-value of {s['Alpha p-value']:.2f}, this is not statistically different from zero: "
             "it could be luck." if s['Alpha p-value'] > 0.05 else
             f"With a p-value of {s['Alpha p-value']:.2f}, this is statistically significant at 5%."),
@@ -225,7 +249,7 @@ def export_check_workbook(result, rf_monthly: pd.Series, path: str) -> str:
     last = len(m) + 1
     rng = lambda c: f"'Monthly returns'!{c}2:{c}{last}"  # noqa: E731
 
-    py = performance_table(result, rf_monthly)["Strategy"]
+    py = performance_table(result, rf_monthly)["Strategy"]   # vs the result's own benchmark
     ws2 = wb.create_sheet("Check")
     ws2.append(["Measure", "Excel formula", "Python", "Difference"])
     for c in ws2[1]:

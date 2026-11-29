@@ -6,11 +6,16 @@ Course project for 2270 Financial Modeling (Nova SBE, Dec 2026).
 companies in the PSI index at that moment, rank them by their price return in
 the previous calendar year, and buy the 5 best (17% each). The remaining 15%
 goes into gold (Xetra-Gold, in euros). Nothing changes until next January.
-The benchmark is the PSI index. Period: Jan 2016 to 30 Oct 2026.
+Main comparison: the strategy with dividends reinvested against the PSI
+All-Share Gross Return index (Yahoo `^BVLG`; the PSI GR itself is not on
+Yahoo). Second view: both without dividends (PSI price index, `PSI20.LS`).
+Period: Jan 2016 to 30 Oct 2026.
 
 ## How to run the notebook (Google Colab)
 
-1. Open `notebooks/<name>.ipynb` in Google Colab (File > Upload notebook).
+1. Open `notebooks/PSI_top5_backtest.ipynb` (the notebook handed in) in
+   Google Colab (File > Upload notebook). The `F1` to `F4` notebooks are the
+   intermediate checkpoints.
 2. Runtime > Run all. Everything downloads from the internet (Yahoo Finance
    and the ECB); there are no data files.
 
@@ -24,6 +29,7 @@ The benchmark is the PSI index. Period: Jan 2016 to 30 Oct 2026.
 | `psi_top5/strategy.py` | the momentum rule: which 5 stocks each January |
 | `psi_top5/backtest.py` | daily portfolio value, rebalancing, transaction costs |
 | `psi_top5/metrics.py` | performance measures, their assumptions and an Excel check file |
+| `psi_top5/sensitivity.py` | reruns the backtest changing one assumption at a time |
 | `psi_top5/plots.py` | charts |
 | `notebooks/` | Colab notebooks, generated from the code (do not edit by hand) |
 | `tools/build_notebook.py` | regenerates the notebooks from `psi_top5/` |
@@ -39,4 +45,4 @@ python -m pytest
 
 ## Status
 
-Phases 1 to 4 of 6 done (data, stock selection, backtest, performance measures). The final notebook and the Streamlit app come next.
+Phases 1 to 5 of 6 done (data, stock selection, backtest, performance measures, final notebook). The Streamlit app comes next.
