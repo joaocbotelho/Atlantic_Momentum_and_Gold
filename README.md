@@ -21,6 +21,9 @@ The benchmark is the PSI index. Period: Jan 2016 to 30 Oct 2026.
 | `psi_top5/config.py` | every assumption (dates, weights, costs, tickers) |
 | `psi_top5/constituents.py` | PSI members each January, with sources |
 | `psi_top5/data.py` | downloads prices and the risk-free rate, checks quality |
+| `psi_top5/strategy.py` | the momentum rule: which 5 stocks each January |
+| `psi_top5/backtest.py` | daily portfolio value, rebalancing, transaction costs |
+| `psi_top5/plots.py` | charts |
 | `notebooks/` | Colab notebooks, generated from the code (do not edit by hand) |
 | `tools/build_notebook.py` | regenerates the notebooks from `psi_top5/` |
 | `tests/` | automatic checks with made-up data and hand-computed answers |
@@ -35,5 +38,4 @@ python -m pytest
 
 ## Status
 
-Phase 1 of 6 (data). Strategy, backtest, performance measures, the final
-notebook and the Streamlit app come in the next phases.
+Phases 1 to 3 of 6 done (data, stock selection, backtest). Performance measures, the final notebook and the Streamlit app come next.

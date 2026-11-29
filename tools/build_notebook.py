@@ -21,6 +21,7 @@ OUT_DIR = ROOT / "notebooks"
 
 ENGINE_FILES_PHASE1 = ["__init__.py", "config.py", "constituents.py", "data.py", "strategy.py"]
 ENGINE_FILES_PHASE2 = ENGINE_FILES_PHASE1
+ENGINE_FILES_PHASE3 = ENGINE_FILES_PHASE2 + ["backtest.py", "plots.py"]
 
 SETUP_CODE = """\
 # Setup: install the Yahoo Finance library (Colab already has pandas, numpy,
@@ -292,9 +293,120 @@ def selection_notebook():
     })
 
 
+# ---------------------------------------------------------------------------
+# Phase 3: the backtest
+# ---------------------------------------------------------------------------
+
+def backtest_notebook():
+    cells = [
+        new_markdown_cell(
+            "# PSI top 5: backtest against the PSI (phase 3)\n\n"
+            "Simulates 1 euro invested with the rule from the first trading "
+            "day of 2016 to 30 Oct 2026: each January, 17% in each of the 5 "
+            "PSI stocks with the highest price return in the previous year and "
+            "15% in gold (Xetra-Gold, EUR); 0.20% transaction cost on every "
+            "euro traded; positions drift with prices between rebalances.\n\n"
+            "**How to run:** in Google Colab, *Runtime > Run all* (about one "
+            "minute). Send screenshots of sections 2 to 6."
+        ),
+        new_code_cell(SETUP_CODE),
+        *engine_cells(ENGINE_FILES_PHASE3),
+        new_markdown_cell("## 1. Settings and data"),
+        new_code_cell(
+            "import pandas as pd\n"
+            "import matplotlib.pyplot as plt\n"
+            "from psi_top5 import backtest, data, plots\n"
+            "from psi_top5.config import Settings\n\n"
+            "pd.set_option('display.width', 200)\n"
+            "pd.set_option('display.max_colwidth', None)\n\n"
+            "settings = Settings()\n"
+            "md = data.load_market_data(settings)\n"
+            "print(settings)\n"
+            "print('PSI index ticker used:', md.benchmark_ticker)"
+        ),
+        new_markdown_cell(
+            "## 2. Run the backtest\n\n"
+            "Main version: prices without dividends on both sides, a fair "
+            "comparison with the PSI price index (decision D4). Extra version: "
+            "the same stocks, with dividends reinvested."
+        ),
+        new_code_cell(
+            "result = backtest.run_backtest(md, settings)\n"
+            "result_div = backtest.run_backtest(md, settings, with_dividends=True)\n"
+            "print('First day:', result.value.index[0].date(), '| last day:', result.value.index[-1].date())\n"
+            "print(f'Final value of 1 euro: strategy {result.value.iloc[-1]:.3f}, '\n"
+            "      f'strategy with dividends {result_div.value.iloc[-1]:.3f}, PSI {result.benchmark.iloc[-1]:.3f}')"
+        ),
+        new_markdown_cell("## 3. Cumulative value, both starting at 1"),
+        new_code_cell(
+            "plots.cumulative_chart(result, with_dividends=result_div)\n"
+            "plt.show()"
+        ),
+        new_markdown_cell(
+            "## 4. Return in each calendar year, %\n\n"
+            "2016 starts on 4 Jan and 2026 ends on 30 Oct (partial years)."
+        ),
+        new_code_cell(
+            "yearly = result.yearly_returns()\n"
+            "yearly['strategy with dividends'] = result_div.yearly_returns()['strategy']\n"
+            "yearly['strategy minus PSI'] = yearly['strategy'] - yearly['PSI']\n"
+            "display((yearly * 100).round(1))\n"
+            "plots.yearly_bar_chart(result.yearly_returns())\n"
+            "plt.show()"
+        ),
+        new_markdown_cell(
+            "## 5. What happened at each January rebalance\n\n"
+            "`turnover`: sum of all purchases and sales as a share of the "
+            "portfolio. The first purchase is 100%; replacing all 5 stocks is "
+            "170% (85% sold plus 85% bought). `cost_pct_of_portfolio`: "
+            "transaction cost paid that day (0.20% x turnover)."
+        ),
+        new_code_cell(
+            "reb = result.rebalances.copy()\n"
+            "reb['turnover'] = (reb['turnover'] * 100).round(1)\n"
+            "reb['cost_pct_of_portfolio'] = (reb['cost_pct_of_portfolio'] * 100).round(3)\n"
+            "display(reb[['trade_date', 'turnover', 'cost_pct_of_portfolio', 'stocks_bought']])\n"
+            "print('Average turnover per rebalance (excluding the first purchase): '\n"
+            "      f\"{result.rebalances['turnover'].iloc[1:].mean():.0%}\")\n"
+            "print('Stocks that stopped trading while held:', 'none' if result.events.empty else '')\n"
+            "if not result.events.empty:\n"
+            "    display(result.events)"
+        ),
+        new_markdown_cell(
+            "## 6. Consistency checks\n\n"
+            "Each line must say `True`. They confirm the engine's bookkeeping "
+            "on the real data."
+        ),
+        new_code_cell(
+            "w = result.weights\n"
+            "checks = {\n"
+            "    'both series start at 1 on the same day':\n"
+            "        result.value.iloc[0] == 1 and result.benchmark.iloc[0] == 1\n"
+            "        and result.value.index[0] == result.benchmark.index[0],\n"
+            "    'weights add up to 100% every day': bool(((w.sum(axis=1) - 1).abs() < 1e-9).all()),\n"
+            "    'no day without a portfolio value': bool(result.value.notna().all()),\n"
+            "    'product of yearly returns = final value':\n"
+            "        abs((1 + result.yearly_returns()['strategy']).prod() - result.value.iloc[-1]) < 1e-9,\n"
+            "    'dividend version holds the same stocks':\n"
+            "        list(result.rebalances['stocks_bought']) == list(result_div.rebalances['stocks_bought']),\n"
+            "    'gold is 15% right after each rebalance': bool(all(\n"
+            "        abs(w['GOLD'].loc[w.index > pd.Timestamp(d)].iloc[0] - settings.gold_weight) < 0.01\n"
+            "        for d in result.rebalances['trade_date'])),\n"
+            "}\n"
+            "pd.Series(checks, name='ok')"
+        ),
+    ]
+    return new_notebook(cells=cells, metadata={
+        "kernelspec": {"name": "python3", "display_name": "Python 3"},
+        "language_info": {"name": "python"},
+        "colab": {"provenance": []},
+    })
+
+
 NOTEBOOKS = {
     "F1_data_check.ipynb": data_check_notebook,
     "F2_stock_selection.ipynb": selection_notebook,
+    "F3_backtest.ipynb": backtest_notebook,
 }
 
 
