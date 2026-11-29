@@ -226,7 +226,7 @@ tabs = st.tabs([L("Your money", "O seu dinheiro"),
                 L(f"Portfolio on {day(last)}", f"Carteira a {day(last)}"),
                 L("Year by year", "Ano a ano"),
                 L("Stocks held", "Ações detidas"),
-                L("Any entry month", "Qualquer mês de entrada"),
+                L("Does the start date matter?", "Importa quando começa?"),
                 L("Risk and return", "Risco e retorno"),
                 L("How it works", "Como funciona")])
 tab_chart, tab_now, tab_year, tab_stocks, tab_entry, tab_measures, tab_how = tabs
@@ -402,41 +402,72 @@ with tab_stocks:
 with tab_entry:
     roll = every_entry_month()
     summ = investor.rolling_summary(roll)
+    yrs = lambda h: L(f"{h} year" + ("s" if h > 1 else ""), f"{h} ano" + ("s" if h > 1 else ""))  # noqa: E731
     st.markdown(L(
-        "Does the result depend on when you start? Here the strategy is started with 1 euro on the first trading day "
-        "of **every month** since January 2016, with no top-ups, and compared with the market after 1, 3 and 5 years.",
-        "O resultado depende de quando se começa? Aqui a estratégia começa com 1 euro no primeiro dia de bolsa de "
-        "**cada mês** desde janeiro de 2016, sem reforços, e é comparada com o mercado ao fim de 1, 3 e 5 anos."))
-    cols = st.columns(len(summ))
-    for col, (h_years, r) in zip(cols, summ.iterrows()):
-        col.metric(L(f"Ahead of the market after {h_years} year{'s' if h_years > 1 else ''}",
-                     f"À frente do mercado ao fim de {h_years} ano{'s' if h_years > 1 else ''}"),
-                   pct(r["share ahead"], ),
-                   help=L(f"Share of the {int(r['entries'])} entry months for which the strategy was worth more "
-                          "than the market at the end.",
-                          f"Percentagem dos {int(r['entries'])} meses de entrada em que a estratégia valia mais "
-                          "do que o mercado no fim."))
-    table = pd.DataFrame({
-        L("Entry months", "Meses de entrada"): summ["entries"].astype(int).astype(str),
-        L("Strategy ahead", "Estratégia à frente"): summ["share ahead"].map(pct),
-        L("Median result, strategy", "Resultado mediano, estratégia"): summ["median strategy"].map(lambda v: pct(v, True)),
-        L("Median result, market", "Resultado mediano, mercado"): summ["median market"].map(lambda v: pct(v, True)),
-        L("Worst result, strategy", "Pior resultado, estratégia"): summ["worst strategy"].map(lambda v: pct(v, True)),
-        L("Entries that lost money", "Entradas que perderam dinheiro"): summ["share with a loss"].map(pct),
-    })
-    table.index = [L(f"{h} year{'s' if h > 1 else ''}", f"{h} ano{'s' if h > 1 else ''}") for h in summ.index]
-    st.dataframe(table, width="stretch")
-    horizon = st.radio(L("Holding period", "Prazo"), list(summ.index), index=min(1, len(summ) - 1), horizontal=True, key="horizon",
-                       format_func=lambda h: L(f"{h} year{'s' if h > 1 else ''}", f"{h} ano{'s' if h > 1 else ''}"))
+        f"**What if you had started in another month?** We repeated your {eur(initial)} investment starting at the "
+        f"beginning of every month since January 2016 ({len(roll)} different start dates), without top-ups, "
+        "and looked at what it was worth some years later.",
+        f"**E se tivesse começado noutro mês?** Repetimos o seu investimento de {eur(initial)} a começar no início de "
+        f"cada mês desde janeiro de 2016 ({len(roll)} datas de início diferentes), sem reforços, e vimos quanto "
+        "valia alguns anos depois."))
+    horizon = st.radio(L("How long you keep the money invested", "Quanto tempo mantém o dinheiro investido"),
+                       list(summ.index), index=min(1, len(summ) - 1), horizontal=True, key=f"horizon_{lang}",
+                       format_func=yrs)
     r = roll[[f"{horizon}y strategy", f"{horizon}y market"]].dropna()
-    r.columns = [n_strat, market]
-    st.altair_chart(line_chart(dict(r), {n_strat: (ACCENT, [1, 0], 2.4), market: (GREY, [1, 0], 1.6)},
-                               L(f"Result after {horizon} years, by entry month", f"Resultado ao fim de {horizon} anos, por mês de entrada"),
-                               "+.0%", height=320), width="stretch")
-    st.caption(L("Each point is one entry month (horizontal axis) and what 1 euro had gained or lost by the end "
-                 "of the holding period. Dividends reinvested, after costs.",
-                 "Cada ponto é um mês de entrada (eixo horizontal) e quanto 1 euro tinha ganho ou perdido no fim do "
-                 "prazo. Dividendos reinvestidos, depois de custos."))
+    n = len(r)
+    better = int((r.iloc[:, 0] > r.iloc[:, 1]).sum())
+    lost = int((r.iloc[:, 0] < 0).sum())
+    lost_mkt = int((r.iloc[:, 1] < 0).sum())
+    typical, typical_mkt = initial * (1 + r.iloc[:, 0].median()), initial * (1 + r.iloc[:, 1].median())
+    worst = initial * (1 + r.iloc[:, 0].min())
+    st.markdown(L(
+        f"#### Keeping the money for {yrs(horizon)}, the strategy did better than the market in {better} of the {n} start dates.",
+        f"#### Mantendo o dinheiro {yrs(horizon)}, a estratégia fez melhor do que o mercado em {better} das {n} datas de início."))
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric(L("Times it beat the market", "Vezes que bateu o mercado"), L(f"{better} of {n}", f"{better} de {n}"))
+    c2.metric(L("Times you lost money", "Vezes em que perdeu dinheiro"), L(f"{lost} of {n}", f"{lost} de {n}"),
+              help=L(f"Ended with less than the {eur(initial)} put in. In the market: {lost_mkt} of {n}.",
+                     f"Acabou com menos do que os {eur(initial)} investidos. No mercado: {lost_mkt} de {n}."))
+    c3.metric(L("What you usually ended with", "Com quanto ficou normalmente"), eur(typical),
+              help=L("The middle result: half of the start dates did better, half did worse.",
+                     "O resultado do meio: metade das datas de início fez melhor, metade fez pior."))
+    c3.caption(L(f"Market: {eur(typical_mkt)}", f"Mercado: {eur(typical_mkt)}"))
+    c4.metric(L("Worst case", "Pior caso"), eur(worst),
+              help=L("The start date that did worst with the strategy.",
+                     "A data de início que correu pior com a estratégia."))
+
+    ended = pd.DataFrame({n_strat: initial * (1 + r.iloc[:, 0]), market: initial * (1 + r.iloc[:, 1]),
+                          n_in: initial}, index=r.index)
+    st.altair_chart(line_chart(dict(ended),
+                               {n_strat: (ACCENT, [1, 0], 2.4), market: (GREY, [1, 0], 1.6), n_in: (INK, [2, 2], 1.2)},
+                               L(f"What your {eur(initial)} was worth {yrs(horizon)} later",
+                                 f"Quanto valiam os seus {eur(initial)} {yrs(horizon)} depois"),
+                               ",.0f", height=340).encode(
+                                   x=alt.X("Date:T", title=L("Month you started", "Mês em que começou"),
+                                           axis=alt.Axis(format="%Y", tickCount="year"))),
+                    width="stretch")
+    example = r.index[min(36, n - 1)]
+    st.caption(L(
+        f"How to read it: each point is one start month. For example, the point at {day(example)} shows what "
+        f"{eur(initial)} invested on that day was worth {yrs(horizon)} later. Above the dotted line you made money; "
+        "a blue line above the grey one means the strategy did better than the market. "
+        "Dividends reinvested, after costs.",
+        f"Como ler: cada ponto é um mês de início. Por exemplo, o ponto em {day(example)} mostra quanto valiam, "
+        f"{yrs(horizon)} depois, {eur(initial)} investidos nesse dia. Acima da linha pontilhada ganhou dinheiro; "
+        "a linha azul acima da cinzenta quer dizer que a estratégia fez melhor do que o mercado. "
+        "Dividendos reinvestidos, depois de custos."))
+    with st.expander(L("All holding periods at a glance", "Todos os prazos de uma vez")):
+        st.table(pd.DataFrame({
+            L("Beat the market", "Bateu o mercado"): [L(f"{int(round(v['share ahead'] * v['entries']))} of {int(v['entries'])}",
+                                                        f"{int(round(v['share ahead'] * v['entries']))} de {int(v['entries'])}")
+                                                      for _, v in summ.iterrows()],
+            L("Lost money", "Perdeu dinheiro"): [L(f"{int(round(v['share with a loss'] * v['entries']))} of {int(v['entries'])}",
+                                                   f"{int(round(v['share with a loss'] * v['entries']))} de {int(v['entries'])}")
+                                                 for _, v in summ.iterrows()],
+            L("Usual result, strategy", "Resultado habitual, estratégia"): [eur(initial * (1 + v)) for v in summ["median strategy"]],
+            L("Usual result, market", "Resultado habitual, mercado"): [eur(initial * (1 + v)) for v in summ["median market"]],
+            L("Worst case, strategy", "Pior caso, estratégia"): [eur(initial * (1 + v)) for v in summ["worst strategy"]],
+        }, index=[L(f"Kept {yrs(h)}", f"Mantido {yrs(h)}") for h in summ.index]))
 
 with tab_measures:
     table = investor.measures_table(res, rf, res_px)
