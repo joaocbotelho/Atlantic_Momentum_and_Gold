@@ -6,9 +6,10 @@ Course project for 2270 Financial Modeling (Nova SBE, Dec 2026).
 companies in the PSI index at that moment, rank them by their price return in
 the previous calendar year, and buy the 5 best (17% each). The remaining 15%
 goes into gold (Xetra-Gold, in euros). Nothing changes until next January.
-Main comparison: the strategy with dividends reinvested against the PSI
-All-Share Gross Return index (Yahoo `^BVLG`; the PSI GR itself is not on
-Yahoo). Second view: both without dividends (PSI price index, `PSI20.LS`).
+Main comparison: the strategy with dividends reinvested against all PSI
+members in equal parts, also with dividends (built from the same Yahoo data,
+because no PSI total return index is available through an API). Second view:
+both without dividends (PSI price index, `PSI20.LS`).
 Period: Jan 2016 to 30 Oct 2026.
 
 ## How to run the notebook (Google Colab)

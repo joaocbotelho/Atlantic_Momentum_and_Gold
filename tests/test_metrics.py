@@ -118,26 +118,24 @@ def test_performance_table_and_interpretation(series):
 
 def test_performance_table_with_dividends_pairs_each_strategy_with_its_benchmark(series):
     strat, bench, rf = series
-    bench_tr = bench * np.linspace(1, 1.3, len(bench))      # a "total return" index that grows faster
+    bench_div = bench * np.linspace(1, 1.3, len(bench))      # a benchmark with dividends grows faster
 
     class Price:
-        value, benchmark, benchmark_label = strat, bench, "PSI index (price only)"
+        value, benchmark = strat, bench
 
     class Div:
-        value, benchmark, benchmark_label = strat * 1.0, bench_tr, "PSI All-Share total return (^BVLG)"
+        value, benchmark = strat * 1.0, bench_div
 
     t = metrics.performance_table(Price, rf, result_with_dividends=Div)
-    assert list(t.columns) == ["Strategy with dividends", "PSI All-Share GR",
+    assert list(t.columns) == ["Strategy with dividends", "PSI equal weight, with dividends",
                                "Strategy, price only", "PSI, price only"]
-    alone = metrics.measures(Div.value, bench_tr, rf)
+    alone = metrics.measures(Div.value, bench_div, rf)
     assert t.at["Beta vs PSI (monthly)", "Strategy with dividends"] == pytest.approx(alone["Beta vs PSI (monthly)"])
-    assert t.at["Final value of 1 euro", "PSI All-Share GR"] == pytest.approx(bench_tr.iloc[-1] / bench_tr.iloc[0])
+    assert t.at["Final value of 1 euro", "PSI equal weight, with dividends"] == pytest.approx(
+        bench_div.iloc[-1] / bench_div.iloc[0])
     # same strategy, faster benchmark: lower information ratio
     assert t.at["Information ratio", "Strategy with dividends"] < t.at["Information ratio", "Strategy, price only"]
     assert metrics.interpret(t)[0].startswith("Average annual return")
-
-    Div.benchmark_label = "PSI index (price only)"            # total return index missing
-    assert "PSI (price only, fallback)" in metrics.performance_table(Price, rf, result_with_dividends=Div).columns
 
 
 def test_excel_check_workbook(series, tmp_path):

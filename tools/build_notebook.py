@@ -518,7 +518,7 @@ from scratch with the new top 5 and gold goes back to 15%.
 |---|---|
 | Backtest period | first trading day of 2016 (4 Jan 2016) to **30 Oct 2026** |
 | Data frequency | daily prices; performance measures on monthly returns |
-| Main comparison | strategy with dividends reinvested vs PSI All-Share Gross Return index |
+| Main comparison | strategy with dividends reinvested vs all PSI members in equal parts, with dividends |
 | Second comparison | strategy price only vs PSI price index |
 | Transaction cost | 0.20% of every euro bought or sold (our estimate) |
 | Data | Yahoo Finance (`yfinance`): stocks, gold, indices. ECB data API: 3-month Euribor |
@@ -577,10 +577,16 @@ results with 0% and 0.50%. Taxes on gains and dividends are not modelled.
   stocks.
 * *Index composition:* the yearly member lists were rebuilt from public
   sources (section 2), with medium confidence for most years.
-* *Benchmark:* the PSI total return index is not available on Yahoo, so the
-  main comparison uses the PSI All-Share Gross Return index, which covers all
-  Lisbon shares, not only the PSI. Section 3 compares it with the PSI GR
-  returns published by Euronext.
+* *Benchmark with dividends:* the official PSI Gross Return index is not
+  available through an API. Yahoo's PSI All-Share GR (`^BVLG`) was tested and
+  rejected: in 2023 and 2024 it returned less than the PSI price index, which
+  is impossible for an index that adds dividends. So we build the benchmark
+  ourselves from the same Yahoo data: every PSI member in equal parts, with
+  dividends, rebuilt each January, without costs. It answers the question the
+  client cares about (does picking the top 5 beat holding the whole PSI?),
+  but it is equally weighted, while the PSI weighs companies by market value.
+  Section 3d compares the dividends it adds with those implied by Euronext's
+  published PSI GR.
 * *Data quality:* Yahoo prices adjusted for dividends depend on Yahoo's
   dividend records, which we cannot fully verify.
 * *Short history:* 11 yearly decisions are few to separate skill from luck;
@@ -593,8 +599,7 @@ SOURCES_TEXT = """\
 
 * Yahoo Finance through the `yfinance` Python library: daily closing prices
   of the PSI members (field `Close`, adjusted for splits; field `Adj Close`,
-  also adjusted for dividends), Xetra-Gold `4GLD.DE`, PSI index `PSI20.LS`,
-  PSI All-Share Gross Return index `^BVLG`.
+  also adjusted for dividends), Xetra-Gold `4GLD.DE`, PSI index `PSI20.LS`.
 * European Central Bank data API, series `FM.M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA`
   (3-month Euribor, monthly average). Backup: FRED series `IR3TIB01EZM156N`.
 * PSI composition by year: see the sources printed in section 2.
@@ -655,7 +660,7 @@ def final_notebook():
             "    'Weight of each stock after rebalancing': f'{settings.stock_weight:.0%}',\n"
             "    'Gold weight after rebalancing': f'{settings.gold_weight:.0%} ({settings.gold_ticker})',\n"
             "    'Transaction cost per euro traded': f'{settings.transaction_cost:.2%}',\n"
-            "    'Benchmark, total return': settings.benchmark_tr_ticker,\n"
+            "    'Benchmark, with dividends': 'PSI members, equal weight, with dividends (built here)',\n"
             "    'Benchmark, price only': settings.benchmark_ticker,\n"
             "    'yfinance / pandas versions': f'{yf.__version__} / {pd.__version__}',\n"
             "}, name='value').to_frame()"
@@ -685,10 +690,7 @@ def final_notebook():
             "print('Lisbon trading days:', len(md.close), 'from', md.close.index[0].date(),\n"
             "      'to', md.close.index[-1].date())\n"
             "print('PSI price index ticker:', md.benchmark_ticker)\n"
-            "print('Total return index ticker:', md.benchmark_tr_ticker or 'NOT AVAILABLE')\n"
-            "print('Risk-free rate source:', md.rf_source)\n"
-            "for note in md.notes:\n"
-            "    print('NOTE:', note)"
+            "print('Risk-free rate source:', md.rf_source)"
         ),
         new_markdown_cell(
             "### 3a. Companies without prices on Yahoo, and the years they were in the PSI\n\n"
@@ -719,24 +721,31 @@ def final_notebook():
             "data.coverage_summary(data.coverage_by_year(md.close, settings))"
         ),
         new_markdown_cell(
-            "### 3d. Are the indices the right ones?\n\n"
-            "Yearly returns of the two Yahoo indices next to the returns "
-            "published by Euronext. The PSI price index should match the "
-            "published PSI almost exactly. The PSI All-Share GR covers more "
-            "companies than the PSI, so it should be close to, not equal to, "
-            "the published PSI GR."
+            "### 3d. Are the benchmarks right?\n\n"
+            "First, the Yahoo PSI price index should match the PSI published by "
+            "Euronext almost exactly. Second, the benchmark with dividends "
+            "(all PSI members in equal parts, built here): the extra return "
+            "that dividends add to it should be of the same size as the gap "
+            "between Euronext's PSI GR and PSI. Not equal, since our benchmark "
+            "is equally weighted and the PSI is weighted by market value."
         ),
         new_code_cell(
             "def yearly(s):\n"
             "    s = s.dropna()\n"
             "    return s.groupby(s.index.year).last().pct_change() * 100\n\n"
-            "idx = pd.DataFrame({'PSI price (Yahoo)': yearly(md.benchmark)})\n"
-            "if md.benchmark_tr is not None:\n"
-            "    idx['PSI All-Share GR (Yahoo)'] = yearly(md.benchmark_tr)\n"
-            "idx['PSI (Euronext)'] = pd.Series(PUBLISHED_RETURNS['PSI'])\n"
-            "idx['PSI GR (Euronext)'] = pd.Series(PUBLISHED_RETURNS['PSI GR'])\n"
+            "ew_div = backtest.equal_weight_psi(md, settings, with_dividends=True)\n"
+            "ew_px = backtest.equal_weight_psi(md, settings, with_dividends=False)\n"
+            "idx = pd.DataFrame({\n"
+            "    'PSI price (Yahoo)': yearly(md.benchmark),\n"
+            "    'PSI (Euronext)': pd.Series(PUBLISHED_RETURNS['PSI']),\n"
+            "    'PSI GR (Euronext)': pd.Series(PUBLISHED_RETURNS['PSI GR']),\n"
+            "    'PSI equal weight, price only': yearly(ew_px),\n"
+            "    'PSI equal weight, with dividends': yearly(ew_div),\n"
+            "})\n"
+            "idx['Dividends added: Euronext'] = idx['PSI GR (Euronext)'] - idx['PSI (Euronext)']\n"
+            "idx['Dividends added: ours'] = idx['PSI equal weight, with dividends'] - idx['PSI equal weight, price only']\n"
             "print('Published figures:', PUBLISHED_RETURNS['source'])\n"
-            "idx.loc[settings.start_year:].round(2)"
+            "idx.loc[settings.start_year + 1:].round(2)"
         ),
         new_markdown_cell(
             "### 3e. Gold in euros: cross-check\n\n"
@@ -774,8 +783,8 @@ def final_notebook():
         new_markdown_cell(
             "## 5. Backtest\n\n"
             "1 euro invested at the close of the first trading day of "
-            "%d. Main view: strategy with dividends reinvested against the PSI "
-            "All-Share Gross Return index (solid lines). Second view: both "
+            "%d. Main view: strategy with dividends reinvested against all PSI "
+            "members in equal parts, also with dividends (solid lines). Second view: both "
             "without dividends (dashed lines). The two strategy lines hold "
             "exactly the same stocks." % 2016
         ),
@@ -803,7 +812,7 @@ def final_notebook():
             "print(f\"Strategy with dividends beat its benchmark in {(yearly_table['Difference'] > 0).sum()} \"\n"
             "      f\"of {len(yearly_table)} years.\")\n"
             "display(yearly_table.round(1))\n"
-            "plots.yearly_bar_chart(y_div, bench_label='PSI All-Share GR')\n"
+            "plots.yearly_bar_chart(y_div, bench_label='PSI equal weight, with dividends')\n"
             "plt.show()"
         ),
         new_markdown_cell(
@@ -895,7 +904,10 @@ def final_notebook():
             "    'no look-ahead: hiding later prices changes no pick': no_lookahead,\n"
             "    'sensitivity base case = main result': abs(\n"
             "        float(sens.loc['Base case', 'Final value of 1 euro']) - result_div.value.iloc[-1]) < 1e-12,\n"
-            "    'main benchmark is the total return index': 'total return' in result_div.benchmark_label,\n"
+            "    'main benchmark is the PSI with dividends': result_div.benchmark_label == backtest.EQUAL_WEIGHT_LABEL,\n"
+            "    'benchmark of section 3d = benchmark of the backtest': abs(\n"
+            "        ew_div.loc[result_div.value.index[-1]] / ew_div.loc[result_div.value.index[0]]\n"
+            "        - result_div.benchmark.iloc[-1]) < 1e-12,\n"
             "}\n"
             "pd.Series(checks, name='ok')"
         ),

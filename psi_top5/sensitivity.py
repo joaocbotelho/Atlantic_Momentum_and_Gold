@@ -6,7 +6,7 @@ client should know. Each scenario below changes ONE setting and keeps the
 others at the base case, so the effect of that setting is isolated.
 
 By default the scenarios use the main view: strategy with dividends against
-the total return index (PSI All-Share GR). `with_dividends=False` gives the
+all PSI members in equal parts, also with dividends. `with_dividends=False` gives the
 price-only view.
 
 A scenario with a later start year covers a shorter period, so it is compared

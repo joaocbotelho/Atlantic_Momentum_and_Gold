@@ -8,10 +8,12 @@ Decisions agreed with the group on 28 Nov 2026 (D1 to D10 in the planning doc):
   D2  first investment on the first trading day of 2016, fixed end date 30 Oct 2026
   D3  gold held through Xetra-Gold (4GLD.DE), already priced in euros
   D4  (changed 29 Nov 2026) main comparison: strategy WITH dividends
-      reinvested against a total return index of the Lisbon market (PSI
-      All-Share GR, ^BVLG; the PSI GR itself is not on Yahoo). The
-      price-only comparison (strategy without dividends vs the PSI price
-      index, PSI20.LS) is kept as a second view
+      reinvested against all PSI members in equal parts, also with
+      dividends (built from the same Yahoo data; the PSI total return index
+      is not available through an API, and Yahoo's ^BVLG failed the check
+      against Euronext's published PSI GR returns). The price-only
+      comparison (strategy without dividends vs the PSI price index,
+      PSI20.LS) is kept as a second view
   D5  risk-free rate: 3-month Euribor, monthly, from the ECB data API
   D6  transaction cost 0.20% of every euro traded (our estimate)
   D7  rebalance once a year, at the close of the first trading day of January
@@ -40,7 +42,6 @@ class Settings:
     # Tickers on Yahoo Finance
     gold_ticker: str = "4GLD.DE"   # Xetra-Gold, euro-denominated, backed by physical gold
     benchmark_ticker: str = "PSI20.LS"  # PSI index (price index, no dividends)
-    benchmark_tr_ticker: str = "^BVLG"  # PSI All-Share GR (dividends reinvested)
 
     @property
     def equity_weight(self) -> float:
@@ -94,9 +95,9 @@ FRED_EURO_3M_URL = (
 BENCHMARK_FALLBACKS = ("PSI20.LS", "^PSI20")
 
 # Calendar-year returns published by Euronext, in % (PSI factsheet as of
-# 30 Sep 2026). Used only to check that the Yahoo series are the right ones:
-# the PSI price index against "PSI", and our total return benchmark (PSI
-# All-Share GR, a broader index) against "PSI GR", which is not on Yahoo.
+# 30 Sep 2026). Used to check that the Yahoo PSI series is the right one,
+# and to compare our equal-weight PSI with dividends with the official PSI
+# Gross Return index (cap-weighted, not available through an API).
 PUBLISHED_RETURNS = {
     "source": "Euronext, PSI index factsheet as of 30 Sep 2026",
     "PSI": {2023: 11.71, 2024: -0.30, 2025: 29.58},

@@ -64,20 +64,82 @@ def _price_table(md: MarketData, with_dividends: bool) -> pd.DataFrame:
     return stocks.assign(**{GOLD: md.gold})
 
 
+EQUAL_WEIGHT_LABEL = "PSI members, equal weight, with dividends"
+PRICE_INDEX_LABEL = "PSI index (price only)"
+
+
 def run_backtest(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
                  with_dividends: bool = False) -> BacktestResult:
     """Run the strategy on the downloaded data.
 
     `with_dividends=True` (main case since 29 Nov 2026, decision D4): prices
-    with dividends reinvested, what the investor actually earns, compared
-    with the total return index md.benchmark_tr (PSI All-Share GR). If that
-    index is not available, it falls back to the PSI price index.
+    with dividends reinvested, what the investor actually earns. Benchmark:
+    all PSI members in equal parts, also with dividends (see
+    equal_weight_psi). No total return version of the PSI is available
+    through an API, so we build this one from the same Yahoo data.
     `with_dividends=False`: prices without dividends, compared with the PSI
     price index (a like-for-like second view).
     The stock picks always come from prices without dividends, so both
     versions hold exactly the same stocks.
     """
     settings.validate()
+
+    def choose(year, trade_day):
+        picks = strategy.select_stocks(md.close, year, settings.n_stocks)
+        target = pd.Series(settings.stock_weight, index=picks)
+        target[GOLD] = settings.gold_weight
+        return target
+
+    holdings, rebalances, events = _simulate(md, settings, with_dividends, choose,
+                                             settings.transaction_cost)
+    value = holdings.sum(axis=1)
+    value = value / value.iloc[0]
+    if with_dividends:
+        bench, label = equal_weight_psi(md, settings).reindex(value.index), EQUAL_WEIGHT_LABEL
+    else:
+        bench, label = md.benchmark.loc[value.index], PRICE_INDEX_LABEL
+    bench = bench / bench.iloc[0]
+    return BacktestResult(
+        value=value.rename("strategy"),
+        benchmark=bench.rename("PSI"),
+        rebalances=rebalances,
+        holdings=holdings,
+        events=events,
+        with_dividends=with_dividends,
+        benchmark_label=label,
+    )
+
+
+def psi_members_tradable(md: MarketData, year: int, trade_day: pd.Timestamp) -> list:
+    """PSI members of `year` (constituents.py) that have a price on the trade
+    day, i.e. that an investor could actually buy that day."""
+    return [t for t in constituents.members(year)
+            if t in md.close.columns and not np.isnan(md.close.at[trade_day, t])]
+
+
+def equal_weight_psi(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
+                     with_dividends: bool = True) -> pd.Series:
+    """Benchmark for the with-dividends strategy: on the same January trade
+    day, buy every PSI member that has a price, in equal parts, with
+    dividends reinvested, and hold for the year. No gold and no transaction
+    costs (an index pays none). Uses only prices up to each day, like the
+    strategy, and the same delisting rule (sold at the last price, cash).
+    Returns the daily value, 1.0 on the first day."""
+    def choose(year, trade_day):
+        members = psi_members_tradable(md, year, trade_day)
+        if not members:
+            raise RuntimeError(f"No PSI member has a price on {trade_day.date()}")
+        return pd.Series(1.0 / len(members), index=members)
+
+    holdings, _, _ = _simulate(md, settings, with_dividends, choose, cost_rate=0.0)
+    value = holdings.sum(axis=1)
+    return (value / value.iloc[0]).rename("PSI equal weight")
+
+
+def _simulate(md: MarketData, settings: Settings, with_dividends: bool, choose, cost_rate: float):
+    """The bookkeeping shared by the strategy and the equal-weight benchmark.
+    `choose(year, trade_day)` returns the target weights (Series, sums to 1).
+    Returns (holdings, rebalances table, events table)."""
     prices = _price_table(md, with_dividends)
     calendar = prices.index[prices.index <= pd.Timestamp(settings.end_date)]
     prices = prices.loc[calendar]
@@ -95,16 +157,15 @@ def run_backtest(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
         old_w = position.drop(CASH, errors="ignore") / value_before
 
         # 2. target portfolio for this year
-        picks = strategy.select_stocks(md.close, year, settings.n_stocks)
-        target = pd.Series(settings.stock_weight, index=picks)
-        target[GOLD] = settings.gold_weight
-        if np.isnan(prices.at[start, GOLD]):
+        target = choose(year, start)
+        picks = [t for t in target.index if t != GOLD]
+        if GOLD in target.index and np.isnan(prices.at[start, GOLD]):
             raise RuntimeError(f"No gold price on the trade date {start.date()}")
 
         # 3. trade and pay costs
         assets = target.index.union(old_w.index)
         turnover = (target.reindex(assets, fill_value=0.0) - old_w.reindex(assets, fill_value=0.0)).abs().sum()
-        cost = settings.transaction_cost * turnover * value_before
+        cost = cost_rate * turnover * value_before
         value_after = value_before - cost
         new_position = target * value_after              # euros in each asset after trading
 
@@ -136,24 +197,8 @@ def run_backtest(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
                                    "last_price_date": last_real.date(),
                                    "treated_as": "sold at last price, cash until next rebalance"})
 
-    holdings = _stitch(holdings_parts)
-    value = holdings.sum(axis=1)
-    value = value / value.iloc[0]
-    if with_dividends and md.benchmark_tr is not None:
-        bench, label = md.benchmark_tr, f"PSI All-Share total return ({md.benchmark_tr_ticker})"
-    else:
-        bench, label = md.benchmark, "PSI index (price only)"
-    bench = bench.loc[value.index]
-    bench = bench / bench.iloc[0]
-    return BacktestResult(
-        value=value.rename("strategy"),
-        benchmark=bench.rename("PSI"),
-        rebalances=pd.DataFrame(rebalance_rows).set_index("year"),
-        holdings=holdings,
-        events=pd.DataFrame(event_rows, columns=["year", "ticker", "name", "last_price_date", "treated_as"]),
-        with_dividends=with_dividends,
-        benchmark_label=label,
-    )
+    events = pd.DataFrame(event_rows, columns=["year", "ticker", "name", "last_price_date", "treated_as"])
+    return _stitch(holdings_parts), pd.DataFrame(rebalance_rows).set_index("year"), events
 
 
 def _stitch(parts: list) -> pd.DataFrame:

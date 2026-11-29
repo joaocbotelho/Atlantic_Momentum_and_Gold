@@ -130,24 +130,39 @@ def test_full_fake_market_runs(fake_stock_close, calendar):
     assert np.allclose(res.weights.sum(axis=1), 1.0)
 
 
-def test_with_dividends_uses_total_return_benchmark_when_available():
+def test_equal_weight_psi_benchmark_by_hand():
+    """2017: 18 members flat except COR (+20%) and GALP (+30%) -> equal weight
+    gains (0.2 + 0.3) / 18. No costs, no gold."""
     close, gold = step_prices()
     md = market(close, gold)
-    md.benchmark_tr = pd.Series(np.linspace(500, 700, len(CAL)), index=CAL)
-    md.benchmark_tr_ticker = "^BVLG"
+    s = Settings(start_year=2017, end_date="2017-12-29")
+    ew = backtest.equal_weight_psi(md, s)
+    members = backtest.psi_members_tradable(md, 2017, ew.index[0])
+    assert len(members) == len(constituents.members(2017)) == 18
+    assert ew.iloc[0] == 1.0
+    assert ew.iloc[-1] == pytest.approx(1 + (0.2 + 0.3) / 18)
+
+
+def test_with_dividends_uses_equal_weight_benchmark_with_dividends():
+    close, gold = step_prices()
+    adj = close * 1.0
+    adj.loc["2017-09-01":, "EDP.LS"] = 110.0          # a "dividend" only in the adjusted prices
+    md = market(close, gold, adj=adj)
     price = backtest.run_backtest(md, SETTINGS)
     div = backtest.run_backtest(md, SETTINGS, with_dividends=True)
-    assert price.benchmark_label == "PSI index (price only)"
-    assert "total return" in div.benchmark_label
-    tr = md.benchmark_tr.loc[div.value.index]
+    assert price.benchmark_label == backtest.PRICE_INDEX_LABEL
+    assert div.benchmark_label == backtest.EQUAL_WEIGHT_LABEL
+    expected = backtest.equal_weight_psi(md, SETTINGS).loc[div.value.index]
     assert div.benchmark.iloc[0] == 1.0
-    assert div.benchmark.iloc[-1] == pytest.approx(tr.iloc[-1] / tr.iloc[0])
-    assert not price.benchmark.equals(div.benchmark)
+    assert div.benchmark.iloc[-1] == pytest.approx(expected.iloc[-1] / expected.iloc[0])
+    # EDP's dividend lifts the with-dividends benchmark, not the strategy (which holds COR/GALP)
+    assert backtest.equal_weight_psi(md, SETTINGS).iloc[-1] > backtest.equal_weight_psi(
+        md, SETTINGS, with_dividends=False).iloc[-1]
 
 
-def test_with_dividends_falls_back_to_price_index_without_total_return():
+def test_equal_weight_skips_members_without_price_on_trade_day():
     close, gold = step_prices()
+    close.loc[:"2017-01-10", "NOS.LS"] = np.nan        # not tradable on the first day of 2017
     md = market(close, gold)
-    div = backtest.run_backtest(md, SETTINGS, with_dividends=True)
-    assert div.benchmark_label == "PSI index (price only)"
-    assert div.benchmark.equals(backtest.run_backtest(md, SETTINGS).benchmark)
+    day = backtest.strategy.rebalance_date(md.close.index, 2017)
+    assert "NOS.LS" not in backtest.psi_members_tradable(md, 2017, day)

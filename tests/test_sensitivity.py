@@ -18,9 +18,7 @@ def md():
     rf = pd.Series(0.0001, index=pd.date_range("2015-12-31", "2018-06-30", freq="ME"))
     return MarketData(close=close, adj_close=close * 1.0, gold=gold,
                       benchmark=pd.Series(np.linspace(1000, 1200, len(CAL)), index=CAL),
-                      rf_monthly=rf, rf_source="test",
-                      benchmark_tr=pd.Series(np.linspace(1000, 1300, len(CAL)), index=CAL),
-                      benchmark_tr_ticker="^BVLG")
+                      rf_monthly=rf, rf_source="test")
 
 
 SCENARIOS = [("Base case", {}), ("No costs", {"transaction_cost": 0.0}),
@@ -32,10 +30,10 @@ def test_base_row_matches_the_backtest(md):
     t = sensitivity.sensitivity_table(md, SETTINGS, SCENARIOS)
     main = backtest.run_backtest(md, SETTINGS, with_dividends=True)
     assert t.loc["Base case", "Final value of 1 euro"] == pytest.approx(main.value.iloc[-1])
-    tr = md.benchmark_tr.loc[main.value.index]
-    years = (main.value.index[-1] - main.value.index[0]).days / 365.25
+    b = main.benchmark
+    years = (b.index[-1] - b.index[0]).days / 365.25
     assert t.loc["Base case", "Benchmark CAGR, same period"] == pytest.approx(
-        (tr.iloc[-1] / tr.iloc[0]) ** (1 / years) - 1)
+        (b.iloc[-1] / b.iloc[0]) ** (1 / years) - 1)
 
 
 def test_costs_only_lower_the_result(md):

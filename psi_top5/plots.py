@@ -29,9 +29,7 @@ def _lines(result, with_dividends=None):
 
     Without `with_dividends`: strategy and PSI, price only. With it, the
     with-dividends pair is the main one (solid, dark) and the price-only pair
-    is drawn lighter and dashed. If the with-dividends backtest has the same
-    benchmark as the price-only one (total return index missing), the PSI
-    is drawn once."""
+    is drawn lighter and dashed."""
     if with_dividends is None:
         return [(result.value, "Strategy (price only)", ACCENT, "-", 2.0),
                 (result.benchmark, result.benchmark_label, BENCH, "-", 1.6)]
@@ -68,7 +66,7 @@ def cumulative_chart(result, with_dividends=None, title=None, ax=None):
     if title is None:
         main = with_dividends if with_dividends is not None else result
         title = (f"1 euro in the strategy became {main.value.iloc[-1]:.2f}; "
-                 f"in the {'PSI with dividends' if main.with_dividends and 'total return' in main.benchmark_label else 'PSI'}, "
+                 f"in the {'PSI members with dividends' if main.with_dividends else 'PSI'}, "
                  f"{main.benchmark.iloc[-1]:.2f}")
     ax.set_title(title, loc="left", fontsize=11, color="#202020")
     ax.text(0, -0.14, f"Daily values, {start} to {end}. Source: Yahoo Finance; own calculations.",
@@ -101,7 +99,7 @@ def drawdown_chart(result, with_dividends=None, ax=None):
 
     `result`: price-only backtest (strategy and PSI). `with_dividends`:
     optional backtest with dividends; when given, only the main pair (strategy
-    with dividends and its total return benchmark) is drawn, to keep it readable.
+    with dividends and its benchmark with dividends) is drawn, to keep it readable.
     """
     if ax is None:
         _, ax = plt.subplots(figsize=(9, 3.5))

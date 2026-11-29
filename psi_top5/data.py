@@ -6,11 +6,8 @@ Sources (all downloaded fresh every run, no data files are stored):
       - "close": adjusted for stock splits only (no dividends). Used to pick
         the stocks and for the price-only comparison with the PSI price index.
       - "adj_close": also adjusted for dividends (as if dividends were
-        reinvested). Used for the main comparison, against a total return
-        index (D4, changed 29 Nov 2026).
-  * Total return benchmark: PSI All-Share GR (^BVLG on Yahoo). Optional: if
-    Yahoo has no full history for it, the with-dividends backtest falls back
-    to the PSI price index and says so in `MarketData.notes`.
+        reinvested). Used for the main comparison (D4, changed 29 Nov 2026),
+        for both the strategy and its benchmark (PSI members, equal weight).
   * Risk-free rate: 3-month Euribor from the ECB data API (backup: FRED).
 
 Calendar: we use the trading days of Euronext Lisbon, i.e. the days on
@@ -54,9 +51,6 @@ class MarketData:
     rf_monthly: pd.Series      # risk-free return per month (0.001 = 0.1%)
     rf_source: str             # which source answered (ECB or FRED)
     benchmark_ticker: str = "" # Yahoo ticker actually used for the PSI
-    benchmark_tr: pd.Series = None   # total return index (None if not available)
-    benchmark_tr_ticker: str = ""
-    notes: list = field(default_factory=list)
     raw_close: pd.DataFrame = field(repr=False, default=None)  # stocks before alignment
     raw_other: pd.DataFrame = field(repr=False, default=None)  # gold and PSI before alignment
 
@@ -354,8 +348,7 @@ def coverage_summary(coverage: pd.DataFrame) -> pd.DataFrame:
 def build_market_data(stock_close: pd.DataFrame, stock_adj: pd.DataFrame,
                       gold: pd.Series, benchmark: pd.Series,
                       rf_monthly: pd.Series, rf_source: str,
-                      settings: Settings = DEFAULT_SETTINGS,
-                      benchmark_tr: pd.Series = None) -> MarketData:
+                      settings: Settings = DEFAULT_SETTINGS) -> MarketData:
     """Align raw downloads on the Lisbon calendar. Kept separate from the
     download so the tests can feed it made-up data.
 
@@ -387,10 +380,7 @@ def build_market_data(stock_close: pd.DataFrame, stock_adj: pd.DataFrame,
             f"{calendar[-1].date()}."
         )
 
-    tr_aligned, notes = _align_total_return(benchmark_tr, calendar, settings)
     raw_other = {settings.gold_ticker: gold, settings.benchmark_ticker: benchmark}
-    if benchmark_tr is not None:
-        raw_other[settings.benchmark_tr_ticker] = benchmark_tr
 
     return MarketData(
         close=align_to_calendar(stock_close, calendar),
@@ -402,27 +392,7 @@ def build_market_data(stock_close: pd.DataFrame, stock_adj: pd.DataFrame,
         raw_close=stock_close,
         raw_other=pd.concat(raw_other, axis=1, sort=True),
         benchmark_ticker=settings.benchmark_ticker,
-        benchmark_tr=tr_aligned,
-        benchmark_tr_ticker=settings.benchmark_tr_ticker if tr_aligned is not None else "",
-        notes=notes,
     )
-
-
-def _align_total_return(benchmark_tr, calendar: pd.DatetimeIndex, settings: Settings):
-    """The total return index must have a price on every Lisbon day from the
-    first rebalance to the end date (the momentum signal does not use it, so
-    earlier years are not needed). Otherwise it is dropped, with a note."""
-    if benchmark_tr is None or benchmark_tr.dropna().empty:
-        return None, [f"No data for the total return index {settings.benchmark_tr_ticker}: "
-                      "the with-dividends strategy is compared with the PSI price index."]
-    aligned = align_to_calendar(benchmark_tr.dropna(), calendar).rename("PSI total return")
-    period = aligned.loc[first_trading_day(calendar, settings.start_year):]
-    if period.isna().any():
-        first = benchmark_tr.dropna().index[0].date()
-        return None, [f"The total return index {settings.benchmark_tr_ticker} only starts on {first} "
-                      f"or has gaps after the first rebalance: the with-dividends strategy is "
-                      "compared with the PSI price index."]
-    return aligned, []
 
 
 def load_market_data(settings: Settings = DEFAULT_SETTINGS) -> MarketData:
@@ -436,15 +406,13 @@ def load_market_data(settings: Settings = DEFAULT_SETTINGS) -> MarketData:
     gold_close, _ = download_prices([settings.gold_ticker], settings.data_start, settings.end_date)
     benchmark, used = download_benchmark(settings)
     settings = replace(settings, benchmark_ticker=used)
-    tr_close, _ = download_prices([settings.benchmark_tr_ticker], settings.data_start, settings.end_date)
     rf_monthly, rf_source = load_risk_free(settings.data_start, settings.end_date)
 
     return build_market_data(
         stock_close, stock_adj,
         gold=gold_close[settings.gold_ticker],
         benchmark=benchmark,
-        rf_monthly=rf_monthly, rf_source=rf_source, settings=settings,
-        benchmark_tr=tr_close[settings.benchmark_tr_ticker],
+        rf_monthly=rf_monthly, rf_source=rf_source, settings=settings
     )
 
 
