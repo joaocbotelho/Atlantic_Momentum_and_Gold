@@ -1,0 +1,11 @@
+# Versions known to work (tested Nov 2026). Colab already has most of these.
+yfinance>=0.2.54
+pandas>=2.2
+numpy>=1.26
+matplotlib>=3.8
+requests>=2.31
+scipy>=1.11
+openpyxl>=3.1
+# development only: tests and notebook building
+pytest>=8
+nbformat>=5.9
