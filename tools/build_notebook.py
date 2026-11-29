@@ -22,6 +22,7 @@ OUT_DIR = ROOT / "notebooks"
 ENGINE_FILES_PHASE1 = ["__init__.py", "config.py", "constituents.py", "data.py", "strategy.py"]
 ENGINE_FILES_PHASE2 = ENGINE_FILES_PHASE1
 ENGINE_FILES_PHASE3 = ENGINE_FILES_PHASE2 + ["backtest.py", "plots.py"]
+ENGINE_FILES_PHASE4 = ENGINE_FILES_PHASE3 + ["metrics.py"]
 
 SETUP_CODE = """\
 # Setup: install the Yahoo Finance library (Colab already has pandas, numpy,
@@ -403,10 +404,99 @@ def backtest_notebook():
     })
 
 
+# ---------------------------------------------------------------------------
+# Phase 4: performance measures
+# ---------------------------------------------------------------------------
+
+def metrics_notebook():
+    cells = [
+        new_markdown_cell(
+            "# PSI top 5: performance measures (phase 4)\n\n"
+            "The measures the assignment asks for (average annual return, "
+            "volatility, Sharpe ratio, alpha, information ratio and beta), "
+            "how they are computed, and what each one means for a client. "
+            "It also writes an Excel file that recomputes the main measures "
+            "with Excel formulas, so the numbers can be checked by hand.\n\n"
+            "**How to run:** in Google Colab, *Runtime > Run all* (about one "
+            "minute). The Excel file downloads at the end. Send screenshots of "
+            "sections 2 to 5 and the Excel file."
+        ),
+        new_code_cell(SETUP_CODE),
+        *engine_cells(ENGINE_FILES_PHASE4),
+        new_markdown_cell("## 1. Settings, data and backtest"),
+        new_code_cell(
+            "import pandas as pd\n"
+            "import matplotlib.pyplot as plt\n"
+            "from psi_top5 import backtest, data, metrics, plots\n"
+            "from psi_top5.config import Settings\n\n"
+            "pd.set_option('display.width', 200)\n"
+            "pd.set_option('display.max_colwidth', None)\n\n"
+            "settings = Settings()\n"
+            "md = data.load_market_data(settings)\n"
+            "result = backtest.run_backtest(md, settings)\n"
+            "result_div = backtest.run_backtest(md, settings, with_dividends=True)\n"
+            "print(settings)\n"
+            "print('Period:', result.value.index[0].date(), 'to', result.value.index[-1].date(),\n"
+            "      '| risk-free source:', md.rf_source)"
+        ),
+        new_markdown_cell(
+            "## 2. Performance table\n\n"
+            "Main comparison: strategy and PSI, both without dividends. The "
+            "middle column shows the same strategy with dividends reinvested "
+            "(its alpha and information ratio are flattered, because the PSI "
+            "column has no dividends)."
+        ),
+        new_code_cell(
+            "table = metrics.performance_table(result, md.rf_monthly, result_with_dividends=result_div)\n"
+            "metrics.format_table(table)"
+        ),
+        new_markdown_cell("## 3. How the measures are computed"),
+        new_code_cell(
+            "for line in metrics.ASSUMPTIONS:\n"
+            "    print('-', line)"
+        ),
+        new_markdown_cell(
+            "## 4. What each measure means for the client\n\n"
+            "Sentences generated from the numbers above (strategy vs PSI, "
+            "without dividends). A starting point for the prospectus text."
+        ),
+        new_code_cell(
+            "for line in metrics.interpret(table):\n"
+            "    print('-', line, '\\n')"
+        ),
+        new_markdown_cell("## 5. Drawdowns: how far below the previous peak"),
+        new_code_cell(
+            "plots.drawdown_chart(result)\n"
+            "plt.show()"
+        ),
+        new_markdown_cell(
+            "## 6. Excel file to check the numbers\n\n"
+            "Sheet *Monthly returns* has the monthly returns; sheet *Check* "
+            "recomputes the measures with Excel formulas (AVERAGE, STDEV, "
+            "SLOPE, INTERCEPT) next to the Python value. The *Difference* "
+            "column should be zero (up to rounding)."
+        ),
+        new_code_cell(
+            "path = metrics.export_check_workbook(result, md.rf_monthly, 'PSI_top5_check.xlsx')\n"
+            "try:\n"
+            "    from google.colab import files\n"
+            "    files.download(path)\n"
+            "except ImportError:\n"
+            "    print('Saved', path)"
+        ),
+    ]
+    return new_notebook(cells=cells, metadata={
+        "kernelspec": {"name": "python3", "display_name": "Python 3"},
+        "language_info": {"name": "python"},
+        "colab": {"provenance": []},
+    })
+
+
 NOTEBOOKS = {
     "F1_data_check.ipynb": data_check_notebook,
     "F2_stock_selection.ipynb": selection_notebook,
     "F3_backtest.ipynb": backtest_notebook,
+    "F4_metrics.ipynb": metrics_notebook,
 }
 
 

@@ -75,3 +75,18 @@ def yearly_bar_chart(yearly: pd.DataFrame, ax=None):
     ax.legend(frameon=False, fontsize=9)
     _style(ax)
     return ax
+
+
+def drawdown_chart(result, ax=None):
+    """How far each series was below its previous peak, in %, every day."""
+    if ax is None:
+        _, ax = plt.subplots(figsize=(9, 3.5))
+    for series, label, color in ((result.value, "Strategy", ACCENT),
+                                 (result.benchmark, "PSI", BENCH)):
+        dd = (series / series.cummax() - 1) * 100
+        ax.plot(dd.index, dd.values, color=color, linewidth=1.4, label=label)
+    ax.axhline(0, color="#7f7f7f", linewidth=0.8)
+    ax.set_ylabel("Below previous peak, %", fontsize=9, color="#404040")
+    ax.legend(frameon=False, fontsize=9, loc="lower left")
+    _style(ax)
+    return ax
