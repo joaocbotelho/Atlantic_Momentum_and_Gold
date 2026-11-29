@@ -66,6 +66,7 @@ def _price_table(md: MarketData, with_dividends: bool) -> pd.DataFrame:
 
 EQUAL_WEIGHT_LABEL = "PSI members, equal weight, with dividends"
 PRICE_INDEX_LABEL = "PSI index (price only)"
+TOTAL_RETURN_LABEL = "PSI All-Share Gross Return"
 
 
 def run_backtest(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
@@ -74,9 +75,9 @@ def run_backtest(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
 
     `with_dividends=True` (main case since 29 Nov 2026, decision D4): prices
     with dividends reinvested, what the investor actually earns. Benchmark:
-    all PSI members in equal parts, also with dividends (see
-    equal_weight_psi). No total return version of the PSI is available
-    through an API, so we build this one from the same Yahoo data.
+    the PSI All-Share Gross Return index (md.benchmark_tr, ^BVLG). If it is
+    not available, all PSI members in equal parts with dividends
+    (equal_weight_psi), built from the same Yahoo data.
     `with_dividends=False`: prices without dividends, compared with the PSI
     price index (a like-for-like second view).
     The stock picks always come from prices without dividends, so both
@@ -94,7 +95,9 @@ def run_backtest(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
                                              settings.transaction_cost)
     value = holdings.sum(axis=1)
     value = value / value.iloc[0]
-    if with_dividends:
+    if with_dividends and md.benchmark_tr is not None:
+        bench, label = md.benchmark_tr.loc[value.index], f"{TOTAL_RETURN_LABEL} ({md.benchmark_tr_ticker})"
+    elif with_dividends:
         bench, label = equal_weight_psi(md, settings).reindex(value.index), EQUAL_WEIGHT_LABEL
     else:
         bench, label = md.benchmark.loc[value.index], PRICE_INDEX_LABEL

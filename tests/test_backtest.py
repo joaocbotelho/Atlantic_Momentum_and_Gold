@@ -166,3 +166,14 @@ def test_equal_weight_skips_members_without_price_on_trade_day():
     md = market(close, gold)
     day = backtest.strategy.rebalance_date(md.close.index, 2017)
     assert "NOS.LS" not in backtest.psi_members_tradable(md, 2017, day)
+
+
+def test_with_dividends_prefers_the_total_return_index_when_available():
+    close, gold = step_prices()
+    md = market(close, gold)
+    md.benchmark_tr = pd.Series(np.linspace(500, 700, len(CAL)), index=CAL)
+    md.benchmark_tr_ticker = "^BVLG"
+    div = backtest.run_backtest(md, SETTINGS, with_dividends=True)
+    assert div.benchmark_label == "PSI All-Share Gross Return (^BVLG)"
+    tr = md.benchmark_tr.loc[div.value.index]
+    assert div.benchmark.iloc[-1] == pytest.approx(tr.iloc[-1] / tr.iloc[0])

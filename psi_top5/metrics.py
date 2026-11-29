@@ -39,8 +39,7 @@ ASSUMPTIONS = [
     "annualised standard deviation of that difference (tracking error).",
     "Sample standard deviations (n - 1).",
     "Each strategy is measured against the benchmark of its own kind: with dividends against "
-    "all PSI members in equal parts with dividends (rebuilt each January, no costs), price only "
-    "against the PSI price index.",
+    "the PSI All-Share Gross Return index, price only against the PSI price index.",
 ]
 
 
@@ -145,7 +144,8 @@ def performance_table(result, rf_monthly: pd.Series, result_with_dividends=None)
     With `result_with_dividends` (main view since 29 Nov 2026): four columns,
     two like-for-like pairs. Each strategy's beta, alpha, tracking error and
     information ratio are measured against the benchmark next to it:
-      "Strategy with dividends" vs "PSI equal weight, with dividends",
+      "Strategy with dividends" vs "PSI All-Share GR" (or, if that index
+                                   was not available, "PSI equal weight, with dividends"),
       "Strategy, price only"    vs "PSI, price only".
     """
     def pair(res, strat_name, bench_name):
@@ -154,7 +154,9 @@ def performance_table(result, rf_monthly: pd.Series, result_with_dividends=None)
 
     if result_with_dividends is None:
         return pd.DataFrame(pair(result, "Strategy", "PSI"))
-    cols = pair(result_with_dividends, "Strategy with dividends", "PSI equal weight, with dividends")
+    label = getattr(result_with_dividends, "benchmark_label", "")
+    bench_name = "PSI All-Share GR" if label.startswith("PSI All-Share") else "PSI equal weight, with dividends"
+    cols = pair(result_with_dividends, "Strategy with dividends", bench_name)
     cols.update(pair(result, "Strategy, price only", "PSI, price only"))
     return pd.DataFrame(cols)
 

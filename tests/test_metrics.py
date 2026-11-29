@@ -137,6 +137,9 @@ def test_performance_table_with_dividends_pairs_each_strategy_with_its_benchmark
     assert t.at["Information ratio", "Strategy with dividends"] < t.at["Information ratio", "Strategy, price only"]
     assert metrics.interpret(t)[0].startswith("Average annual return")
 
+    Div.benchmark_label = "PSI All-Share Gross Return (^BVLG)"
+    assert metrics.performance_table(Price, rf, result_with_dividends=Div).columns[1] == "PSI All-Share GR"
+
 
 def test_excel_check_workbook(series, tmp_path):
     openpyxl = pytest.importorskip("openpyxl")

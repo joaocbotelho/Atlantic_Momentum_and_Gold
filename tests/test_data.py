@@ -236,3 +236,32 @@ def test_benchmark_error_lists_tickers_tried(monkeypatch):
     monkeypatch.setattr(data, "download_prices", fake_prices)
     with pytest.raises(RuntimeError, match="PSI20.LS"):
         data.download_benchmark(Settings())
+
+
+# --- total return benchmark (D4, changed 29 Nov 2026) ---------------------
+
+def _inputs(calendar):
+    gold = pd.Series(50.0, index=calendar)
+    bench = pd.Series(100.0, index=calendar)
+    rf = pd.Series(0.0, index=pd.date_range("2014-12-31", "2026-10-31", freq="ME"))
+    return gold, bench, rf
+
+
+def test_total_return_index_is_kept_when_it_covers_the_backtest(fake_stock_close, calendar):
+    gold, bench, rf = _inputs(calendar)
+    tr = pd.Series(200.0, index=calendar[calendar >= "2015-06-01"])   # history before 2016 not needed
+    md = data.build_market_data(fake_stock_close, fake_stock_close, gold, bench, rf, "test",
+                                benchmark_tr=tr)
+    assert md.benchmark_tr is not None and md.benchmark_tr_ticker == "^BVLG"
+    assert md.notes == []
+    assert md.benchmark_tr.loc["2016-01-04":].notna().all()
+
+
+@pytest.mark.parametrize("tr_start", [None, "2017-03-01"])
+def test_total_return_index_dropped_with_a_note_if_missing_or_late(fake_stock_close, calendar, tr_start):
+    gold, bench, rf = _inputs(calendar)
+    tr = None if tr_start is None else pd.Series(200.0, index=calendar[calendar >= tr_start])
+    md = data.build_market_data(fake_stock_close, fake_stock_close, gold, bench, rf, "test",
+                                benchmark_tr=tr)
+    assert md.benchmark_tr is None and md.benchmark_tr_ticker == ""
+    assert len(md.notes) == 1 and "equal parts" in md.notes[0]

@@ -66,7 +66,7 @@ def cumulative_chart(result, with_dividends=None, title=None, ax=None):
     if title is None:
         main = with_dividends if with_dividends is not None else result
         title = (f"1 euro in the strategy became {main.value.iloc[-1]:.2f}; "
-                 f"in the {'PSI members with dividends' if main.with_dividends else 'PSI'}, "
+                 f"in the {'benchmark with dividends' if main.with_dividends else 'PSI'}, "
                  f"{main.benchmark.iloc[-1]:.2f}")
     ax.set_title(title, loc="left", fontsize=11, color="#202020")
     ax.text(0, -0.14, f"Daily values, {start} to {end}. Source: Yahoo Finance; own calculations.",
