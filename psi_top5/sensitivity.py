@@ -34,12 +34,12 @@ DEFAULT_SCENARIOS = [
 ]
 
 COLUMNS = ["Final value of 1 euro", "Compound annual growth rate", "Benchmark CAGR, same period",
-           "CAGR minus benchmark", "Volatility (annualised)", "Sharpe ratio", "Beta vs PSI (monthly)",
-           "Alpha vs PSI (annualised)", "Information ratio", "Maximum drawdown",
+           "CAGR minus benchmark", "Volatility (annualised)", "Sharpe ratio", "Beta vs benchmark (monthly)",
+           "Alpha vs benchmark (annualised)", "Information ratio", "Maximum drawdown",
            "Average turnover per rebalance"]
 
 PERCENT_COLUMNS = {"Compound annual growth rate", "Benchmark CAGR, same period", "CAGR minus benchmark",
-                   "Volatility (annualised)", "Alpha vs PSI (annualised)", "Maximum drawdown",
+                   "Volatility (annualised)", "Alpha vs benchmark (annualised)", "Maximum drawdown",
                    "Average turnover per rebalance"}
 
 

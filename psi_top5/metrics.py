@@ -117,10 +117,10 @@ def measures(values: pd.Series, bench_values: pd.Series, rf_monthly: pd.Series) 
         "Compound annual growth rate": (values.iloc[-1] / values.iloc[0]) ** (1 / years) - 1,
         "Volatility (annualised)": vol,
         "Sharpe ratio": excess.mean() * MONTHS_PER_YEAR / (excess.std(ddof=1) * math.sqrt(MONTHS_PER_YEAR)),
-        "Beta vs PSI (monthly)": reg["beta"],
-        "Alpha vs PSI (annualised)": reg["alpha"] * MONTHS_PER_YEAR,
+        "Beta vs benchmark (monthly)": reg["beta"],
+        "Alpha vs benchmark (annualised)": reg["alpha"] * MONTHS_PER_YEAR,
         "Alpha p-value": reg["p_alpha"],
-        "Tracking error vs PSI": te,
+        "Tracking error vs benchmark": te,
         "Information ratio": active.mean() * MONTHS_PER_YEAR / te if te > 0 else np.nan,
         "Maximum drawdown": mdd,
         "Maximum drawdown period": f"{peak_day:%b %Y} to {low_day:%b %Y}",
@@ -132,7 +132,7 @@ def measures(values: pd.Series, bench_values: pd.Series, rf_monthly: pd.Series) 
 def _benchmark_column(result, bench_measures: dict) -> dict:
     """Measures of a benchmark against itself: beta 1, and alpha, tracking
     error and information ratio are not meaningful (shown as empty)."""
-    for k in ("Alpha vs PSI (annualised)", "Alpha p-value", "Tracking error vs PSI", "Information ratio"):
+    for k in ("Alpha vs benchmark (annualised)", "Alpha p-value", "Tracking error vs benchmark", "Information ratio"):
         bench_measures[k] = np.nan
     return bench_measures
 
@@ -162,7 +162,7 @@ def performance_table(result, rf_monthly: pd.Series, result_with_dividends=None)
 
 
 PERCENT_ROWS = {"Average annual return", "Compound annual growth rate", "Volatility (annualised)",
-                "Alpha vs PSI (annualised)", "Tracking error vs PSI", "Maximum drawdown"}
+                "Alpha vs benchmark (annualised)", "Tracking error vs benchmark", "Maximum drawdown"}
 
 
 def format_table(table: pd.DataFrame) -> pd.DataFrame:
@@ -189,34 +189,35 @@ def interpret(table: pd.DataFrame, strategy_col: str = None, bench_col: str = No
     strategy_col = strategy_col or table.columns[0]
     bench_col = bench_col or table.columns[1]
     s, p = table[strategy_col], table[bench_col]
+    bn = bench_col
     out = [
         f"Average annual return: the strategy earned on average {s['Average annual return']:.1%} a year "
-        f"(PSI {p['Average annual return']:.1%}). Compounded, 1 euro grew at {s['Compound annual growth rate']:.1%} "
-        f"a year (PSI {p['Compound annual growth rate']:.1%}).",
+        f"({bn} {p['Average annual return']:.1%}). Compounded, 1 euro grew at {s['Compound annual growth rate']:.1%} "
+        f"a year ({bn} {p['Compound annual growth rate']:.1%}).",
         f"Volatility: the strategy's value swung by about {s['Volatility (annualised)']:.1%} a year "
-        f"(PSI {p['Volatility (annualised)']:.1%}). "
+        f"({bn} {p['Volatility (annualised)']:.1%}). "
         + ("It was the calmer of the two." if s['Volatility (annualised)'] < p['Volatility (annualised)']
            else "It was the bumpier of the two."),
         f"Sharpe ratio: each unit of risk earned {s['Sharpe ratio']:.2f} units of return above the "
-        f"risk-free rate (PSI {p['Sharpe ratio']:.2f}); higher is better.",
-        f"Beta: when the PSI moved 1% in a month, the strategy moved on average {s['Beta vs PSI (monthly)']:.2f}%. "
+        f"risk-free rate ({bn} {p['Sharpe ratio']:.2f}); higher is better.",
+        f"Beta: when the {bn} moved 1% in a month, the strategy moved on average {s['Beta vs benchmark (monthly)']:.2f}%. "
         + ("It is less exposed to the Portuguese market than the index itself, partly because of the gold."
-           if s['Beta vs PSI (monthly)'] < 1 else "It amplifies the market's moves."),
+           if s['Beta vs benchmark (monthly)'] < 1 else "It amplifies the market's moves."),
         f"Alpha: after accounting for its market exposure, the strategy earned "
-        f"{abs(s['Alpha vs PSI (annualised)']):.1%} a year "
-        f"{'more' if s['Alpha vs PSI (annualised)'] >= 0 else 'less'} than expected. " + (
+        f"{abs(s['Alpha vs benchmark (annualised)']):.1%} a year "
+        f"{'more' if s['Alpha vs benchmark (annualised)'] >= 0 else 'less'} than expected. " + (
             f"With a p-value of {s['Alpha p-value']:.2f}, this is not statistically different from zero: "
             "it could be luck." if s['Alpha p-value'] > 0.05 else
             f"With a p-value of {s['Alpha p-value']:.2f}, this is statistically significant at 5%."),
         f"Information ratio: {s['Information ratio']:.2f}. On average the strategy returned "
         f"{abs(s['Average annual return'] - p['Average annual return']):.1%} a year "
-        f"{'more' if s['Average annual return'] >= p['Average annual return'] else 'less'} than the PSI, "
-        f"while deviating from it by {s['Tracking error vs PSI']:.1%} a year (tracking error). " + (
+        f"{'more' if s['Average annual return'] >= p['Average annual return'] else 'less'} than the {bn}, "
+        f"while deviating from it by {s['Tracking error vs benchmark']:.1%} a year (tracking error). " + (
             "A negative value means it did worse than the index on average." if s['Information ratio'] < 0 else
             "A value of 0.5 or more indicates a consistent edge over the index." if s['Information ratio'] >= 0.5 else
             "Below 0.5, the edge is small compared with how far the strategy strays from the index."),
         f"Maximum drawdown: the worst fall was {s['Maximum drawdown']:.1%} ({s['Maximum drawdown period']}), "
-        f"against {p['Maximum drawdown']:.1%} for the PSI. This is the loss a client should be ready to sit through.",
+        f"against {p['Maximum drawdown']:.1%} for the {bn}. This is the loss a client should be ready to sit through.",
     ]
     return out
 
@@ -241,7 +242,7 @@ def export_check_workbook(result, rf_monthly: pd.Series, path: str) -> str:
     wb = Workbook()
     ws = wb.active
     ws.title = "Monthly returns"
-    ws.append(["Month end", "Strategy", "PSI", "Risk-free", "Strategy excess", "PSI excess", "Strategy - PSI"])
+    ws.append(["Month end", "Strategy", "Benchmark", "Risk-free", "Strategy excess", "Benchmark excess", "Strategy - benchmark"])
     for i, (d, row) in enumerate(m.iterrows(), start=2):
         ws.append([d.date(), row["strategy"], row["PSI"], row["risk_free"],
                    f"=B{i}-D{i}", f"=C{i}-D{i}", f"=B{i}-C{i}"])
@@ -257,8 +258,8 @@ def export_check_workbook(result, rf_monthly: pd.Series, path: str) -> str:
         ("Average annual return", f"=AVERAGE({rng('B')})*12"),
         ("Volatility (annualised)", f"=STDEV({rng('B')})*SQRT(12)"),
         ("Sharpe ratio", f"=AVERAGE({rng('E')})*12/(STDEV({rng('E')})*SQRT(12))"),
-        ("Beta vs PSI (monthly)", f"=SLOPE({rng('E')},{rng('F')})"),
-        ("Alpha vs PSI (annualised)", f"=INTERCEPT({rng('E')},{rng('F')})*12"),
+        ("Beta vs benchmark (monthly)", f"=SLOPE({rng('E')},{rng('F')})"),
+        ("Alpha vs benchmark (annualised)", f"=INTERCEPT({rng('E')},{rng('F')})*12"),
         ("Information ratio", f"=AVERAGE({rng('G')})*12/(STDEV({rng('G')})*SQRT(12))"),
     ]
     for i, (name, formula) in enumerate(rows, start=2):

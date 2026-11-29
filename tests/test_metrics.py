@@ -49,10 +49,10 @@ def test_measures_match_independent_calculation(series):
     assert m["Average annual return"] == pytest.approx(R_STRAT.mean() * 12)
     assert m["Volatility (annualised)"] == pytest.approx(R_STRAT.std(ddof=1) * math.sqrt(12))
     assert m["Sharpe ratio"] == pytest.approx(ex.mean() * 12 / (ex.std(ddof=1) * math.sqrt(12)))
-    assert m["Beta vs PSI (monthly)"] == pytest.approx(beta)
-    assert m["Alpha vs PSI (annualised)"] == pytest.approx(alpha * 12)
+    assert m["Beta vs benchmark (monthly)"] == pytest.approx(beta)
+    assert m["Alpha vs benchmark (annualised)"] == pytest.approx(alpha * 12)
     active = R_STRAT - R_BENCH
-    assert m["Tracking error vs PSI"] == pytest.approx(active.std(ddof=1) * math.sqrt(12))
+    assert m["Tracking error vs benchmark"] == pytest.approx(active.std(ddof=1) * math.sqrt(12))
     assert m["Information ratio"] == pytest.approx(active.mean() * 12 / (active.std(ddof=1) * math.sqrt(12)))
     assert m["Final value of 1 euro"] == pytest.approx(np.prod(1 + R_STRAT))
     assert m["Months"] == N_MONTHS
@@ -72,8 +72,8 @@ def test_alpha_p_value_matches_statsmodels(series):
 def test_benchmark_against_itself_has_beta_one(series):
     _, bench, rf = series
     m = metrics.measures(bench, bench, rf)
-    assert m["Beta vs PSI (monthly)"] == pytest.approx(1.0)
-    assert m["Alpha vs PSI (annualised)"] == pytest.approx(0.0, abs=1e-12)
+    assert m["Beta vs benchmark (monthly)"] == pytest.approx(1.0)
+    assert m["Alpha vs benchmark (annualised)"] == pytest.approx(0.0, abs=1e-12)
 
 
 def test_cagr_on_a_known_path():
@@ -109,7 +109,7 @@ def test_performance_table_and_interpretation(series):
     t = metrics.performance_table(R, rf)
     assert list(t.columns) == ["Strategy", "PSI"]
     assert np.isnan(t.at["Information ratio", "PSI"])
-    assert t.at["Beta vs PSI (monthly)", "PSI"] == pytest.approx(1.0)
+    assert t.at["Beta vs benchmark (monthly)", "PSI"] == pytest.approx(1.0)
     f = metrics.format_table(t)
     assert f.at["Average annual return", "Strategy"].endswith("%")
     text = metrics.interpret(t)
@@ -130,7 +130,7 @@ def test_performance_table_with_dividends_pairs_each_strategy_with_its_benchmark
     assert list(t.columns) == ["Strategy with dividends", "PSI equal weight, with dividends",
                                "Strategy, price only", "PSI, price only"]
     alone = metrics.measures(Div.value, bench_div, rf)
-    assert t.at["Beta vs PSI (monthly)", "Strategy with dividends"] == pytest.approx(alone["Beta vs PSI (monthly)"])
+    assert t.at["Beta vs benchmark (monthly)", "Strategy with dividends"] == pytest.approx(alone["Beta vs benchmark (monthly)"])
     assert t.at["Final value of 1 euro", "PSI equal weight, with dividends"] == pytest.approx(
         bench_div.iloc[-1] / bench_div.iloc[0])
     # same strategy, faster benchmark: lower information ratio

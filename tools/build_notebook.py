@@ -458,7 +458,7 @@ def metrics_notebook():
         ),
         new_markdown_cell(
             "## 4. What each measure means for the client\n\n"
-            "Sentences generated from the numbers above (strategy vs PSI, "
+            "Sentences generated from the numbers above (strategy vs benchmark, "
             "without dividends). A starting point for the prospectus text."
         ),
         new_code_cell(
