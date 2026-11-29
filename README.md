@@ -1,4 +1,4 @@
-# PSI top 5: a momentum strategy on the Portuguese stock market
+# Atlantic Momentum & Gold: a momentum strategy on the Portuguese stock market
 
 Course project for 2270 Financial Modeling (Nova SBE, Dec 2026).
 
