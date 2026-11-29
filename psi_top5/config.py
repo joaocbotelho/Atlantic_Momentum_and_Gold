@@ -9,11 +9,9 @@ Decisions agreed with the group on 28 Nov 2026 (D1 to D10 in the planning doc):
   D3  gold held through Xetra-Gold (4GLD.DE), already priced in euros
   D4  (changed 29 Nov 2026) main comparison: strategy WITH dividends
       reinvested against the PSI All-Share Gross Return index (^BVLG on
-      Yahoo; the PSI GR itself is not on Yahoo). Its 2024 return was checked
-      against the Euronext website. The price-only comparison (strategy
-      without dividends vs the PSI price index, PSI20.LS) is kept as a
-      second view, and all PSI members in equal parts with dividends is
-      shown as a third reference
+      Yahoo; the PSI GR itself is not on Yahoo). The price-only comparison
+      (strategy without dividends vs the PSI price index, PSI20.LS) is kept
+      as a second view
   D5  risk-free rate: 3-month Euribor, monthly, from the ECB data API
   D6  transaction cost 0.20% of every euro traded (our estimate)
   D7  rebalance once a year, at the close of the first trading day of January
@@ -94,17 +92,6 @@ FRED_EURO_3M_URL = (
 # (Yahoo renamed the PSI index in the past: "^PSI20" no longer works, checked
 # in Colab on 28 Nov 2026.)
 BENCHMARK_FALLBACKS = ("PSI20.LS", "^PSI20")
-
-# Calendar-year returns published by Euronext, in % (PSI factsheet as of
-# 30 Sep 2026), used to check the Yahoo series. "PSI All-Share" 2024: from
-# the index levels on live.euronext.com read by the group on 29 Nov 2026
-# (1730.88 in Jan 2024, 1489.41 in Jan 2025; price index, approximate dates).
-PUBLISHED_RETURNS = {
-    "source": "Euronext, PSI index factsheet as of 30 Sep 2026",
-    "PSI": {2023: 11.71, 2024: -0.30, 2025: 29.58},
-    "PSI GR": {2023: 16.03, 2024: 3.94, 2025: 35.46},
-    "PSI All-Share": {2024: round((1489.41 / 1730.88 - 1) * 100, 2)},
-}
 
 # Data quality thresholds used by data.quality_report
 MAX_DAILY_MOVE = 0.40   # flag daily moves larger than 40% (up or down)
