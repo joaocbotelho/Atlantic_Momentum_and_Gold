@@ -123,3 +123,70 @@ def test_full_fake_market_matches_backtest(fake_stock_close, calendar):
     bt = backtest.run_backtest(md, Settings())
     res = investor.simulate_investor(md, Settings(), "2016-01-01", initial=1.0, with_dividends=False)
     assert np.allclose(res.value.values, bt.value.values, rtol=1e-12)
+
+
+# ---------------------------------------------------------------------------
+# App v2: view date, bank deposit, portfolio on a day, returns per holding,
+# every entry month
+# ---------------------------------------------------------------------------
+
+def test_view_date_is_the_same_path_cut_short(md):
+    full = investor.simulate_investor(md, SETTINGS, "2017-01-02", initial=1000.0, monthly=100.0)
+    cut = investor.simulate_investor(md, SETTINGS, "2017-01-02", initial=1000.0, monthly=100.0,
+                                     end_date="2017-09-15")
+    assert cut.value.index[-1] == pd.Timestamp("2017-09-15")
+    pd.testing.assert_series_equal(cut.value, full.value.loc[:"2017-09-15"], check_freq=False)
+    pd.testing.assert_series_equal(cut.bench_value, full.bench_value.loc[:"2017-09-15"], check_freq=False)
+    # never past the end of the period
+    late = investor.simulate_investor(md, SETTINGS, "2017-01-02", 1.0, end_date="2030-01-01")
+    assert late.value.index[-1] == full.value.index[-1]
+
+
+def test_deposit_accrues_the_monthly_rate_and_is_floored_at_zero():
+    days = pd.bdate_range("2017-01-02", "2017-03-31")
+    rf = pd.Series([0.01, 0.01, -0.02], index=pd.date_range("2017-01-31", periods=3, freq="ME"))
+    idx = investor.deposit_index(rf, days)
+    n_jan = (days.month == 1).sum()
+    assert idx.iloc[0] == 1.0
+    assert idx.loc["2017-02-28"] == pytest.approx(1.01 ** ((n_jan - 1) / n_jan) * 1.01)
+    assert idx.loc["2017-03-31"] == pytest.approx(idx.loc["2017-02-28"])   # negative rate -> 0%
+
+
+def test_deposit_gets_the_same_flows(md):
+    res = investor.simulate_investor(md, SETTINGS, "2017-01-02", initial=1000.0, monthly=100.0)
+    assert (res.deposit_value >= res.invested - 1e-9).all()
+    assert res.deposit_value.iloc[0] == 1000.0
+    assert res.deposit_value.iloc[-1] > res.invested.iloc[-1]
+
+
+def test_holdings_on_a_day(md):
+    res = investor.simulate_investor(md, SETTINGS, "2017-01-02", initial=1000.0)
+    h = investor.holdings_on(res, "2017-01-03")
+    assert list(h["position"]) == ["Corticeira Amorim", investor.GOLD_NAME]
+    assert np.allclose(h["euros"], [495.0, 495.0])
+    assert np.allclose(h["share"], [0.5, 0.5])
+    later = investor.holdings_on(res, "2017-07-01")          # a Saturday: last trading day before
+    assert np.allclose(later["euros"], [495 * 1.2, 495 * 1.1])
+
+
+def test_returns_of_each_holding(md):
+    res = investor.simulate_investor(md, SETTINGS, "2017-01-02", initial=1000.0, with_dividends=False)
+    r = investor.holding_returns(md, res, SETTINGS).set_index(["year", "ticker"])
+    assert r.loc[(2017, "COR.LS"), "return"] == pytest.approx(0.20)
+    assert r.loc[(2017, "GOLD"), "return"] == pytest.approx(0.10)
+    assert r.loc[(2018, "GALP.LS"), "return"] == pytest.approx(0.10)
+    assert r.loc[(2018, "GOLD"), "return"] == pytest.approx(-0.20)
+    assert r.loc[(2017, "COR.LS"), "contribution"] == pytest.approx(0.5 * 0.20)
+
+
+def test_every_entry_month(md):
+    t = investor.rolling_entries(md, SETTINGS, horizons=(1,), with_dividends=False)
+    assert t.index[0] == pd.Timestamp("2017-01-02")
+    assert t.index[-1] == pd.Timestamp("2017-06-01")          # last month with a full year after
+    one = investor.simulate_investor(md, SETTINGS, "2017-01-02", 1.0, with_dividends=False)
+    d = one.nav.index[one.nav.index >= "2018-01-02"][0]
+    assert t.loc["2017-01-02", "1y strategy"] == pytest.approx(one.nav[d] - 1)
+    assert t.loc["2017-01-02", "1y market"] == pytest.approx(one.bench_nav[d] - 1)
+    s = investor.rolling_summary(t, horizons=(1,))
+    assert s.loc[1, "entries"] == len(t)
+    assert s.loc[1, "share ahead"] == pytest.approx(t["1y ahead"].mean())

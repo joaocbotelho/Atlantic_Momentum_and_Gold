@@ -54,6 +54,10 @@ class InvestorResult:
     holdings: pd.DataFrame      # euros in each position each day
     picks: pd.DataFrame         # stocks held each year
     with_dividends: bool
+    deposit_value: pd.Series = None   # euros in a bank deposit with the same flows
+    deposit_nav: pd.Series = None     # deposit rebased to 1 at entry
+    picks_tickers: dict = None        # year -> list of tickers held that year
+    rebalance_days: dict = None       # year -> day the portfolio was rebuilt (or entry day)
 
 
 def first_day_on_or_after(calendar: pd.DatetimeIndex, day) -> pd.Timestamp:
@@ -73,13 +77,19 @@ def contribution_days(calendar: pd.DatetimeIndex, entry: pd.Timestamp) -> list:
 
 def simulate_investor(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
                       entry_date="2016-01-01", initial: float = 10_000.0,
-                      monthly: float = 0.0, with_dividends: bool = True) -> InvestorResult:
+                      monthly: float = 0.0, with_dividends: bool = True,
+                      end_date=None) -> InvestorResult:
+    """`end_date` (optional) stops the simulation earlier than settings.end_date,
+    as if that day were "today". It never goes past settings.end_date."""
     settings.validate()
     if initial <= 0 or monthly < 0:
         raise ValueError("The initial amount must be positive and the monthly top-up not negative")
 
     prices = backtest._price_table(md, with_dividends)
-    calendar = prices.index[prices.index <= pd.Timestamp(settings.end_date)]
+    last_day = pd.Timestamp(settings.end_date)
+    if end_date is not None:
+        last_day = min(last_day, pd.Timestamp(end_date))
+    calendar = prices.index[prices.index <= last_day]
     prices = prices.loc[calendar]
     first_rebalance = strategy.rebalance_date(calendar, settings.start_year)
     entry = first_day_on_or_after(calendar, max(pd.Timestamp(entry_date), first_rebalance))
@@ -103,6 +113,7 @@ def simulate_investor(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
 
     picks, w = target_for(entry.year)
     picks_rows = {entry.year: picks}
+    rebuilt_on = {entry.year: entry}
 
     units = np.zeros(len(assets))      # number of "shares" of each asset
     cash = 0.0
@@ -137,6 +148,7 @@ def simulate_investor(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
             if day in rebal_days and day != entry:
                 picks, w = target_for(rebal_days[day])
                 picks_rows[rebal_days[day]] = picks
+                rebuilt_on[rebal_days[day]] = day
             old_w = np.nan_to_num(units * today) / value   # a delisted stock is already cash
             turnover = float(np.abs(w - old_w).sum())
             after = value * (1 - cost_rate * turnover)
@@ -159,6 +171,8 @@ def simulate_investor(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
     bench, label = backtest.benchmark_series(md, settings, with_dividends)
     bench = bench.reindex(value.index)
     bench_units = (flow_s / bench).cumsum()
+    dep_index = deposit_index(md.rf_monthly, value.index)
+    dep_value = (flow_s / dep_index).cumsum() * dep_index
     picks_df = pd.DataFrame({"year": list(picks_rows),
                              "stocks": [", ".join(backtest.constituents.name(t) for t in v)
                                         for v in picks_rows.values()]}).set_index("year")
@@ -167,7 +181,22 @@ def simulate_investor(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
         flows=flow_s, bench_value=(bench_units * bench).rename("benchmark"),
         bench_nav=(bench / bench.iloc[0]).rename("benchmark"), bench_label=label,
         holdings=holdings, picks=picks_df, with_dividends=with_dividends,
+        deposit_value=dep_value.rename("deposit"), deposit_nav=(dep_index / dep_index.iloc[0]).rename("deposit"),
+        picks_tickers={y: list(v) for y, v in picks_rows.items()}, rebalance_days=rebuilt_on,
     )
+
+
+def deposit_index(rf_monthly: pd.Series, days: pd.DatetimeIndex) -> pd.Series:
+    """Value of a bank deposit paying the 3-month Euribor, floored at 0% (banks
+    did not charge retail savers when Euribor was negative). Each month's rate
+    accrues evenly over that month's trading days; starts at 1 on days[0]."""
+    if rf_monthly is None or len(rf_monthly) == 0:
+        return pd.Series(np.nan, index=days, name="deposit")
+    r = metrics.align_risk_free(rf_monthly, days).clip(lower=0.0).to_numpy()
+    n_days = pd.Series(1, index=days).groupby(days.to_period("M")).transform("sum").to_numpy()
+    daily = (1 + r) ** (1 / n_days) - 1
+    growth = np.concatenate([[1.0], 1 + daily[1:]])   # interest from the day after entry
+    return pd.Series(np.cumprod(growth), index=days, name="deposit")
 
 
 # ---------------------------------------------------------------------------
@@ -253,3 +282,105 @@ def yearly_table(res: InvestorResult) -> pd.DataFrame:
         "Return, strategy": by_year(res.nav),
         "Return, benchmark": by_year(res.bench_nav),
     }).rename_axis("year")
+
+
+# ---------------------------------------------------------------------------
+# Portfolio on a given day, returns of each holding, every possible entry month
+# ---------------------------------------------------------------------------
+
+GOLD_NAME = "Gold (Xetra-Gold)"
+CASH_NAME = "Cash"
+
+
+def asset_name(ticker: str) -> str:
+    if ticker == GOLD:
+        return GOLD_NAME
+    if ticker == CASH:
+        return CASH_NAME
+    return backtest.constituents.name(ticker)
+
+
+def holdings_on(res: InvestorResult, day=None) -> pd.DataFrame:
+    """Euros and share of the portfolio in each position at the close of `day`
+    (default: the last day), before any trade of that day. Positions worth
+    nothing are left out; cash appears only if there is some."""
+    h = res.holdings
+    day = h.index[-1] if day is None else h.index[h.index <= pd.Timestamp(day)][-1]
+    row = h.loc[day]
+    row = row[row.abs() > 1e-9]
+    out = pd.DataFrame({"ticker": row.index, "position": [asset_name(t) for t in row.index],
+                        "euros": row.to_numpy()})
+    out["share"] = out["euros"] / out["euros"].sum()
+    is_stock = ~out["ticker"].isin([GOLD, CASH])
+    out = pd.concat([out[is_stock].sort_values("euros", ascending=False), out[~is_stock]])
+    return out.reset_index(drop=True)
+
+
+def holding_returns(md: MarketData, res: InvestorResult,
+                    settings: Settings = DEFAULT_SETTINGS) -> pd.DataFrame:
+    """For each year and each position held that year: its return from the day
+    the portfolio was built (January, or the entry day) to the next rebuild or
+    the last day, and its contribution to the portfolio's return (target
+    weight x return). With dividends if the result is with dividends.
+    A stock that stopped trading counts at its last price."""
+    prices = backtest._price_table(md, res.with_dividends).ffill()
+    years = sorted(res.rebalance_days)
+    last = res.value.index[-1]
+    rows = []
+    for k, year in enumerate(years):
+        start = res.rebalance_days[year]
+        end = res.rebalance_days[years[k + 1]] if k + 1 < len(years) else last
+        held = list(res.picks_tickers[year]) + [GOLD]
+        for t in held:
+            r = prices.at[end, t] / prices.at[start, t] - 1
+            w = settings.gold_weight if t == GOLD else settings.stock_weight
+            rows.append({"year": year, "ticker": t, "position": asset_name(t),
+                         "from": start, "to": end, "return": r, "weight": w, "contribution": w * r})
+    return pd.DataFrame(rows)
+
+
+def rolling_entries(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
+                    horizons=(1, 3, 5), with_dividends: bool = True) -> pd.DataFrame:
+    """Enter with 1 euro on the first trading day of every month (no top-ups)
+    and look at the result after each horizon (in years). One row per entry
+    month; columns '<h>y strategy', '<h>y market' (total return over the
+    horizon) and '<h>y ahead' (True if the strategy ended above the market).
+    NaN when the horizon goes past the last day."""
+    prices = backtest._price_table(md, with_dividends)
+    calendar = prices.index[prices.index <= pd.Timestamp(settings.end_date)]
+    first = strategy.rebalance_date(calendar, settings.start_year)
+    cal = calendar[calendar >= first]
+    month_firsts = cal[~cal.to_period("M").duplicated()]
+    last_day = cal[-1]
+    rows = []
+    for entry in month_firsts:
+        if entry + pd.DateOffset(years=min(horizons)) > last_day:
+            break
+        res = simulate_investor(md, settings, entry, 1.0, 0.0, with_dividends)
+        row = {"entry": entry}
+        for h in horizons:
+            target = entry + pd.DateOffset(years=h)
+            if target > last_day:
+                row.update({f"{h}y strategy": np.nan, f"{h}y market": np.nan, f"{h}y ahead": np.nan})
+                continue
+            d = res.nav.index[res.nav.index >= target][0]
+            s, b = res.nav.at[d] - 1, res.bench_nav.at[d] - 1
+            row.update({f"{h}y strategy": s, f"{h}y market": b, f"{h}y ahead": float(s > b)})
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("entry")
+
+
+def rolling_summary(table: pd.DataFrame, horizons=(1, 3, 5)) -> pd.DataFrame:
+    """Per horizon: number of entry months, share in which the strategy was
+    ahead, median result of each, worst result of the strategy."""
+    out = {}
+    for h in horizons:
+        t = table[[f"{h}y strategy", f"{h}y market", f"{h}y ahead"]].dropna()
+        if t.empty:
+            continue
+        out[h] = {"entries": len(t), "share ahead": t[f"{h}y ahead"].mean(),
+                  "median strategy": t[f"{h}y strategy"].median(),
+                  "median market": t[f"{h}y market"].median(),
+                  "worst strategy": t[f"{h}y strategy"].min(),
+                  "share with a loss": (t[f"{h}y strategy"] < 0).mean()}
+    return pd.DataFrame(out).T.rename_axis("years")

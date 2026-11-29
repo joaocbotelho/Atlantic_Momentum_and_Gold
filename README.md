@@ -22,10 +22,14 @@ Period: Jan 2016 to 30 Oct 2026.
 
 ## The app (Streamlit)
 
-`streamlit_app.py` is for the prospectus client: what would have happened to
-their money with the strategy, compared with the market. The client chooses
-the amount, the start date and a monthly top-up; the strategy rule itself is
-fixed. It uses the same engine as the notebook (with 10,000 euros from the
+`streamlit_app.py` (fund name: Atlantic Momentum & Gold) is for the prospectus
+client: what would have happened to their money with the strategy, compared
+with the market and a bank deposit (3-month Euribor). The client chooses the
+amount, the start date, a monthly top-up and the day on which to look at the
+money; the strategy rule itself is fixed. The app also shows the portfolio on
+that day, the stocks held each year, every possible entry month after 1, 3
+and 5 years, the measures with a glossary, an Excel download, and English or
+Portuguese. Logo files are in `assets/`; the theme is in `.streamlit/config.toml`. It uses the same engine as the notebook (with 10,000 euros from the
 first trading day of 2016 and no top-ups it shows the notebook's backtest x
 10,000; `tests/test_app.py` checks this).
 
@@ -53,7 +57,8 @@ Publish it (Streamlit Community Cloud, free, about 5 minutes):
 | `psi_top5/strategy.py` | the momentum rule: which 5 stocks each January |
 | `psi_top5/backtest.py` | daily portfolio value, rebalancing, transaction costs |
 | `psi_top5/metrics.py` | performance measures, their assumptions and an Excel check file |
-| `psi_top5/investor.py` | one client's money: entry date, amount, monthly top-ups, IRR (used by the app) |
+| `psi_top5/investor.py` | one client's money: entry date, amount, monthly top-ups, IRR, bank deposit, every entry month (used by the app) |
+| `psi_top5/app_text.py` | the app's Portuguese texts and glossary |
 | `streamlit_app.py` | the app |
 | `psi_top5/sensitivity.py` | reruns the backtest changing one assumption at a time |
 | `psi_top5/plots.py` | charts |
