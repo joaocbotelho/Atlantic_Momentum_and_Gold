@@ -95,12 +95,8 @@ def run_backtest(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
                                              settings.transaction_cost)
     value = holdings.sum(axis=1)
     value = value / value.iloc[0]
-    if with_dividends and md.benchmark_tr is not None:
-        bench, label = md.benchmark_tr.loc[value.index], f"{TOTAL_RETURN_LABEL} ({md.benchmark_tr_ticker})"
-    elif with_dividends:
-        bench, label = equal_weight_psi(md, settings).reindex(value.index), EQUAL_WEIGHT_LABEL
-    else:
-        bench, label = md.benchmark.loc[value.index], PRICE_INDEX_LABEL
+    bench, label = benchmark_series(md, settings, with_dividends)
+    bench = bench.reindex(value.index)
     bench = bench / bench.iloc[0]
     return BacktestResult(
         value=value.rename("strategy"),
@@ -111,6 +107,18 @@ def run_backtest(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
         with_dividends=with_dividends,
         benchmark_label=label,
     )
+
+
+def benchmark_series(md: MarketData, settings: Settings = DEFAULT_SETTINGS,
+                     with_dividends: bool = False) -> tuple:
+    """(daily benchmark level, label). With dividends: the PSI All-Share
+    Gross Return index if available, else all PSI members in equal parts with
+    dividends. Without dividends: the PSI price index."""
+    if with_dividends and md.benchmark_tr is not None:
+        return md.benchmark_tr, f"{TOTAL_RETURN_LABEL} ({md.benchmark_tr_ticker})"
+    if with_dividends:
+        return equal_weight_psi(md, settings), EQUAL_WEIGHT_LABEL
+    return md.benchmark, PRICE_INDEX_LABEL
 
 
 def psi_members_tradable(md: MarketData, year: int, trade_day: pd.Timestamp) -> list:
